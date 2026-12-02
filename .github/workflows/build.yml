@@ -192,33 +192,48 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $sourceRoot = '\${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-
-          # CrispEmbed's embedding server does not expose GET /v1/models unless
-          # the optional OCR chat mode is enabled. Check readiness and perform a
-          # real embedding request instead, then preserve the downstream
-          # model-list shape expected by this smoke-test block.
-          $needle = '$models = Invoke-RestMethod -Uri ''http://127.0.0.1:18767/v1/models'''
-          $replacement = @'
-          $ready = Invoke-RestMethod -Uri 'http://127.0.0.1:18767/health/ready'
-          $probeBody = @{ input = @('GMP offline embedding runtime smoke test'); model = 'multilingual-e5-small' } | ConvertTo-Json -Compress
-          $probe = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:18767/v1/embeddings' -ContentType 'application/json' -Body $probeBody
-          if (-not $probe.data -or -not $probe.data[0].embedding) {
-            throw 'CrispEmbed readiness passed, but the multilingual E5 embedding smoke request returned no vector.'
+          $lines = $scriptText -split "\r?\n"
+          $matches = @()
+          for ($i = 0; $i -lt $lines.Length; $i++) {
+            if ($lines[$i] -match '(?i)^\s*\$models\s*=.*127\.0\.0\.1:18767/v1/models') {
+              $matches += $i
+            }
           }
-          $models = [pscustomobject]@{ data = @([pscustomobject]@{ id = 'multilingual-e5-small' }) }
-          '@
-          if (-not $scriptText.Contains($needle)) {
-            throw 'Expected CrispEmbed /v1/models smoke-test line was not found; refusing an unsafe patch.'
+          if ($matches.Count -ne 1) {
+            $hits = @()
+            for ($i = 0; $i -lt $lines.Length; $i++) {
+              if ($lines[$i] -match '(?i)18767.*v1/models|v1/models.*18767') {
+                $hits += ("line {0}: {1}" -f ($i + 1), $lines[$i].Trim())
+              }
+            }
+            throw ("Expected exactly one CrispEmbed /v1/models assignment, found {0}. Matching endpoint lines: {1}" -f $matches.Count, ($hits -join ' | '))
           }
-          $scriptText = $scriptText.Replace($needle, $replacement.TrimEnd())
-          if ($scriptText -notmatch 'health/ready' -or $scriptText -notmatch 'v1/embeddings') {
+          $replacement = @(
+            '$ready = Invoke-RestMethod -Uri "http://127.0.0.1:18767/health/ready"'
+            '$probeBody = @{ input = @("GMP offline embedding runtime smoke test"); model = "multilingual-e5-small" } | ConvertTo-Json -Compress'
+            '$probe = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18767/v1/embeddings" -ContentType "application/json" -Body $probeBody'
+            'if (-not $probe.data -or -not $probe.data[0].embedding) {'
+            '  throw "CrispEmbed readiness passed, but the multilingual E5 embedding smoke request returned no vector."'
+            '}'
+            '$models = [pscustomobject]@{ data = @([pscustomobject]@{ id = "multilingual-e5-small" }) }'
+          )
+          $index = $matches[0]
+          $before = @()
+          if ($index -gt 0) { $before = $lines[0..($index - 1)] }
+          $after = @()
+          if ($index -lt ($lines.Length - 1)) { $after = $lines[($index + 1)..($lines.Length - 1)] }
+          $lines = @($before) + $replacement + @($after)
+          $scriptText = $lines -join "\r\n"
+          if ($scriptText -match '(?i)127\.0\.0\.1:18767/v1/models' -or
+              $scriptText -notmatch '127\.0\.0\.1:18767/health/ready' -or
+              $scriptText -notmatch '127\.0\.0\.1:18767/v1/embeddings') {
             throw 'CrispEmbed E5 endpoint patch verification failed.'
           }
           Set-Content -LiteralPath $scriptPath -Value $scriptText -Encoding UTF8
-          Write-Host 'CrispEmbed E5 smoke probe patched to /health/ready and /v1/embeddings.' -ForegroundColor Green
+          Write-Host 'CrispEmbed E5 smoke probe patched and verified.' -ForegroundColor Green
 
       - name: Validate PowerShell script syntax
         shell: pwsh
