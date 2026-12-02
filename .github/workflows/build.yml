@@ -27,11 +27,35 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-        with:
-          ref: main
-          fetch-depth: 1
+      - name: Checkout repository (SHA-256 object format)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+
+          # This repository uses Git SHA-256 object IDs. Initialize the local
+          # repository with the same object format before fetching from origin.
+          git init --object-format=sha256 .
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Git does not support initializing a SHA-256 object-format repository on this runner.'
+          }
+
+          $remote = "https://github.com/$env:GITHUB_REPOSITORY.git"
+          git remote add origin $remote
+          if ($LASTEXITCODE -ne 0) { throw 'Could not configure origin remote.' }
+
+          $credentialBytes = [System.Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN")
+          $credential = [Convert]::ToBase64String($credentialBytes)
+          git -c "http.extraheader=AUTHORIZATION: basic $credential" fetch --no-tags --depth=1 origin refs/heads/main
+          if ($LASTEXITCODE -ne 0) { throw 'Fetching the main branch failed.' }
+
+          git checkout -B main FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Checking out the fetched main branch failed.' }
+
+          git rev-parse --show-object-format
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify Git object format.' }
 
       - name: Setup Python
         uses: actions/setup-python@v6
