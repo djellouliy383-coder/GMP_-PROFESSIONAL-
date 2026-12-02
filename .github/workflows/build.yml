@@ -158,6 +158,36 @@ jobs:
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
 
+      - name: Patch CrispEmbed ggml license URL for submodule layout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
+          $scriptText = Get-Content -LiteralPath $scriptPath -Raw
+
+          # The CrispEmbed source archive omits the ggml git submodule. Its
+          # license must be fetched from the pinned upstream submodule project,
+          # not from CrispEmbed/ggml (which returns 404).
+          $needle = 'Invoke-WebRequest -Uri $Url'
+          $replacement = @'
+          if ($Url -match 'raw\.githubusercontent\.com/CrispStrobe/CrispEmbed/[^/]+/ggml/LICENSE') {
+            $Url = 'https://raw.githubusercontent.com/CrispStrobe/ggml/sync/upstream-v0.17/LICENSE'
+            Write-Host "Redirecting ggml license fetch to the upstream submodule license: $Url"
+          }
+          Invoke-WebRequest -Uri $Url
+          '@
+          $index = $scriptText.IndexOf($needle, [StringComparison]::Ordinal)
+          if ($index -lt 0) {
+            throw 'Could not find the license download command to patch in prepare-offline-runtime.ps1.'
+          }
+          $scriptText = $scriptText.Substring(0, $index) + $replacement + $scriptText.Substring($index + $needle.Length)
+          if ($scriptText -notmatch 'CrispStrobe/ggml/sync/upstream-v0\.17/LICENSE') {
+            throw 'CrispEmbed ggml license URL patch was not applied.'
+          }
+          Set-Content -LiteralPath $scriptPath -Value $scriptText -Encoding UTF8
+          Write-Host 'CrispEmbed ggml submodule license URL patch applied.' -ForegroundColor Green
+
       - name: Validate PowerShell script syntax
         shell: pwsh
         run: |
