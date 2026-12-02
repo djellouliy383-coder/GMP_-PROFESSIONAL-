@@ -316,7 +316,16 @@ jobs:
 
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           Set-Location -LiteralPath $sourceRoot
-          ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory $workDirectory
+          New-Item -ItemType Directory -Force -Path $workDirectory | Out-Null
+          $embeddingLog = Join-Path $workDirectory 'embedding-build.log'
+          try {
+            ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory $workDirectory 2>&1 |
+              Tee-Object -FilePath $embeddingLog
+          }
+          catch {
+            $_ | Out-String | Add-Content -LiteralPath $embeddingLog
+            throw
+          }
 
       - name: Save embedding stage cache
         uses: actions/cache/save@v4
