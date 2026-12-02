@@ -279,6 +279,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          # cpp-httplib's Windows server target requires Winsock. Seed CMake's
+          # linker flags so the MinGW crispembed-server link includes ws2_32.
+          $env:LDFLAGS = (($env:LDFLAGS + ' -lws2_32').Trim())
+          Write-Host "Using additional MinGW linker library: ws2_32"
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           Set-Location -LiteralPath $sourceRoot
           ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
