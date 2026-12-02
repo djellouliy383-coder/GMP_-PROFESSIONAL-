@@ -293,7 +293,9 @@ jobs:
           # cpp-httplib's Windows server target requires Winsock.
           # MinGW uses -lws2_32; CMake will capture this on a clean configure.
           $env:LDFLAGS = (($env:LDFLAGS + ' -lws2_32').Trim())
-          Write-Host "Using MinGW linker library: ws2_32"
+          $env:CMAKE_CXX_STANDARD_LIBRARIES = (($env:CMAKE_CXX_STANDARD_LIBRARIES + ' -lws2_32').Trim())
+          $env:CMAKE_EXE_LINKER_FLAGS = (($env:CMAKE_EXE_LINKER_FLAGS + ' -lws2_32').Trim())
+          Write-Host "Using CMake and MinGW linker library: ws2_32"
 
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           Set-Location -LiteralPath $sourceRoot
