@@ -196,20 +196,20 @@ jobs:
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
           $lines = $scriptText -split "\r?\n"
-          $matches = @()
+          $lineIndexes = @()
           for ($i = 0; $i -lt $lines.Length; $i++) {
             if ($lines[$i] -match '(?i)^\s*\$models\s*=.*127\.0\.0\.1:18767/v1/models') {
-              $matches += $i
+              $lineIndexes += $i
             }
           }
-          if ($matches.Count -ne 1) {
+          if ($lineIndexes.Count -ne 1) {
             $hits = @()
             for ($i = 0; $i -lt $lines.Length; $i++) {
               if ($lines[$i] -match '(?i)18767.*v1/models|v1/models.*18767') {
                 $hits += ("line {0}: {1}" -f ($i + 1), $lines[$i].Trim())
               }
             }
-            throw ("Expected exactly one CrispEmbed /v1/models assignment, found {0}. Matching endpoint lines: {1}" -f $matches.Count, ($hits -join ' | '))
+            throw ("Expected exactly one CrispEmbed /v1/models assignment, found {0}. Matching endpoint lines: {1}" -f $lineIndexes.Count, ($hits -join ' | '))
           }
           $replacement = @(
             '$ready = Invoke-RestMethod -Uri "http://127.0.0.1:18767/health/ready"'
@@ -220,7 +220,7 @@ jobs:
             '}'
             '$models = [pscustomobject]@{ data = @([pscustomobject]@{ id = "multilingual-e5-small" }) }'
           )
-          $index = $matches[0]
+          $index = $lineIndexes[0]
           $before = @()
           if ($index -gt 0) { $before = $lines[0..($index - 1)] }
           $after = @()
