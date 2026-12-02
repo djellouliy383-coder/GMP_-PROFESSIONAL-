@@ -200,7 +200,7 @@ jobs:
           # the optional OCR chat mode is enabled. Check readiness and perform a
           # real embedding request instead, then preserve the downstream
           # model-list shape expected by this smoke-test block.
-          $needle = "\$models = Invoke-RestMethod -Uri 'http://127.0.0.1:18767/v1/models'"
+          $needle = '$models = Invoke-RestMethod -Uri ''http://127.0.0.1:18767/v1/models'''
           $replacement = @'
           $ready = Invoke-RestMethod -Uri 'http://127.0.0.1:18767/health/ready'
           $probeBody = @{ input = @('GMP offline embedding runtime smoke test'); model = 'multilingual-e5-small' } | ConvertTo-Json -Compress
