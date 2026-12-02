@@ -290,12 +290,29 @@ jobs:
             Write-Host "Removed stale CrispEmbed CMake cache: $crispBuildDirectory"
           }
 
-          # cpp-httplib's Windows server target requires Winsock.
-          # MinGW uses -lws2_32; CMake will capture this on a clean configure.
-          $env:LDFLAGS = (($env:LDFLAGS + ' -lws2_32').Trim())
-          $env:CMAKE_CXX_STANDARD_LIBRARIES = (($env:CMAKE_CXX_STANDARD_LIBRARIES + ' -lws2_32').Trim())
-          $env:CMAKE_EXE_LINKER_FLAGS = (($env:CMAKE_EXE_LINKER_FLAGS + ' -lws2_32').Trim())
-          Write-Host "Using CMake and MinGW linker library: ws2_32"
+          # cpp-httplib's Windows server target requires Winsock. Inject the
+          # library into CMake's configure cache so it is linked after objects.
+          $realCmake = (Get-Command cmake.exe -ErrorAction Stop).Source
+          if (-not $realCmake) { throw 'Could not locate cmake.exe for CrispEmbed.' }
+          $env:GMP_REAL_CMAKE = $realCmake
+          $wrapperDirectory = Join-Path $env:RUNNER_TEMP 'gmp-cmake-winsock-wrapper'
+          New-Item -ItemType Directory -Force -Path $wrapperDirectory | Out-Null
+          $wrapperPath = Join-Path $wrapperDirectory 'cmake.cmd'
+          $wrapperContent = @'
+          @echo off
+          setlocal
+          set "GMP_CMAKE_CONFIGURE=0"
+          for %%A in (%*) do if /I "%%~A"=="-S" set "GMP_CMAKE_CONFIGURE=1"
+          if "%GMP_CMAKE_CONFIGURE%"=="1" (
+            "%GMP_REAL_CMAKE%" %* -DCMAKE_CXX_STANDARD_LIBRARIES=-lws2_32
+          ) else (
+            "%GMP_REAL_CMAKE%" %*
+          )
+          exit /b %ERRORLEVEL%
+          '@
+          Set-Content -LiteralPath $wrapperPath -Value $wrapperContent -Encoding ASCII
+          $env:PATH = "$wrapperDirectory;$env:PATH"
+          Write-Host "CMake wrapper enabled: configure appends CMAKE_CXX_STANDARD_LIBRARIES=-lws2_32."
 
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           Set-Location -LiteralPath $sourceRoot
