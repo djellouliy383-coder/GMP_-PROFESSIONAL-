@@ -279,13 +279,25 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # cpp-httplib's Windows server target requires Winsock. Seed CMake's
-          # linker flags so the MinGW crispembed-server link includes ws2_32.
+          $workDirectory = Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime'
+          $crispBuildDirectory = Join-Path $workDirectory 'CrispEmbed-build'
+
+          # The restored runtime cache may contain a CMakeCache created before
+          # Winsock was added. LDFLAGS is only imported during initial configure,
+          # so remove this target's stale build directory before configuring.
+          if (Test-Path -LiteralPath $crispBuildDirectory) {
+            Remove-Item -LiteralPath $crispBuildDirectory -Recurse -Force
+            Write-Host "Removed stale CrispEmbed CMake cache: $crispBuildDirectory"
+          }
+
+          # cpp-httplib's Windows server target requires Winsock.
+          # MinGW uses -lws2_32; CMake will capture this on a clean configure.
           $env:LDFLAGS = (($env:LDFLAGS + ' -lws2_32').Trim())
-          Write-Host "Using additional MinGW linker library: ws2_32"
+          Write-Host "Using MinGW linker library: ws2_32"
+
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           Set-Location -LiteralPath $sourceRoot
-          ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
+          ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory $workDirectory
 
       - name: Save embedding stage cache
         uses: actions/cache/save@v4
