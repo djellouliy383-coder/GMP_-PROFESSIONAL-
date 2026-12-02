@@ -192,7 +192,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $sourceRoot = '\${{ steps.source.outputs.source_root }}'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
           $lines = $scriptText -split "\r?\n"
