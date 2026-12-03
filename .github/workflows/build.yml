@@ -178,6 +178,32 @@ jobs:
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           Write-Host 'CrispEmbed source ZIP overlay and API invariants passed.' -ForegroundColor Green
 
+      - name: Package patched v9.3 source archive
+        if: always() && steps.source.outputs.source_root != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_3_Audited.zip'
+          if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+          $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$archivePath.sha256" -Value "$hash  $(Split-Path -Leaf $archivePath)" -Encoding ascii
+          Write-Host "Created patched source archive: $archivePath"
+          Write-Host "SHA-256: $hash"
+
+      - name: Upload patched v9.3 source archive
+        if: always() && steps.source.outputs.source_root != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: GMP-NextGen-Source-v9.3
+          path: |
+            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_3_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_3_Audited.zip.sha256
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Validate PowerShell script syntax
         shell: pwsh
         run: |
