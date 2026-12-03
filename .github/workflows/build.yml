@@ -206,7 +206,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-qwen-wer-crash-diagnostics-v9.6')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           if ($patchedScript -notmatch [regex]::Escape("'--parallel', '1'") -or $patchedScript -notmatch [regex]::Escape("'--load-mode', 'none'")) { throw 'Qwen CPU smoke startup flags are incomplete.' }
@@ -278,7 +278,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-03-qwen-wer-crash-diagnostics-v9.6')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-03-qwen-procdump-crash-capture-v9.7')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
