@@ -195,13 +195,14 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          $lines = $scriptText -split "\r?\n"
+          $lines = $scriptText -split "`r?`n"
           $lineIndexes = @()
           for ($i = 0; $i -lt $lines.Length; $i++) {
             if ($lines[$i] -match '(?i)^\s*\$models\s*=.*127\.0\.0\.1:18767/v1/models') {
               $lineIndexes += $i
             }
           }
+
           if ($lineIndexes.Count -ne 1) {
             $hits = @()
             for ($i = 0; $i -lt $lines.Length; $i++) {
@@ -211,6 +212,7 @@ jobs:
             }
             throw ("Expected exactly one CrispEmbed /v1/models assignment, found {0}. Matching endpoint lines: {1}" -f $lineIndexes.Count, ($hits -join ' | '))
           }
+
           $replacement = @(
             '$ready = Invoke-RestMethod -Uri "http://127.0.0.1:18767/health/ready"'
             '$probeBody = @{ input = @("GMP offline embedding runtime smoke test"); model = "multilingual-e5-small" } | ConvertTo-Json -Compress'
@@ -220,23 +222,45 @@ jobs:
             '}'
             '$models = [pscustomobject]@{ data = @([pscustomobject]@{ id = "multilingual-e5-small" }) }'
           )
+
           $index = $lineIndexes[0]
           $before = @()
           if ($index -gt 0) { $before = $lines[0..($index - 1)] }
           $after = @()
           if ($index -lt ($lines.Length - 1)) { $after = $lines[($index + 1)..($lines.Length - 1)] }
-          $lines = @($before) + $replacement + @($after)
-          $scriptText = $lines -join "\r\n"
-          # Verify that the executable models assignment was replaced. The
-          # old URL may legitimately remain in comments or diagnostic text.
-          if ($scriptText -match '(?im)^\s*\$models\s*=.*127\.0\.0\.1:18767/v1/models' -or
-              $scriptText -notmatch '(?im)^\s*\$ready\s*=\s*Invoke-RestMethod.*127\.0\.0\.1:18767/health/ready' -or
-              $scriptText -notmatch '(?im)^\s*\$probe\s*=\s*Invoke-RestMethod.*127\.0\.0\.1:18767/v1/embeddings' -or
-              $scriptText -notmatch '(?im)^\s*\$models\s*=\s*\[pscustomobject\]') {
-            throw 'CrispEmbed E5 endpoint patch verification failed: replacement lines are missing or the old executable models probe remains.'
+          $patchedLines = @($before) + $replacement + @($after)
+
+          # Validate the actual line array before writing. Use the platform
+          # newline; PowerShell does not interpret C-style \r\n escapes.
+          $oldProbe = @($patchedLines | Where-Object {
+            $_ -match '(?i)^\s*\$models\s*=.*127\.0\.0\.1:18767/v1/models'
+          })
+          $readyProbe = @($patchedLines | Where-Object {
+            $_ -match '(?i)^\s*\$ready\s*=\s*Invoke-RestMethod.*127\.0\.0\.1:18767/health/ready'
+          })
+          $embeddingProbe = @($patchedLines | Where-Object {
+            $_ -match '(?i)^\s*\$probe\s*=\s*Invoke-RestMethod.*127\.0\.0\.1:18767/v1/embeddings'
+          })
+          $compatModels = @($patchedLines | Where-Object {
+            $_ -match '(?i)^\s*\$models\s*=\s*\[pscustomobject\]'
+          })
+          if ($oldProbe.Count -ne 0 -or $readyProbe.Count -ne 1 -or
+              $embeddingProbe.Count -ne 1 -or $compatModels.Count -ne 1) {
+            throw ("CrispEmbed E5 patch validation failed. old={0}, ready={1}, embeddings={2}, compatibility={3}" -f $oldProbe.Count, $readyProbe.Count, $embeddingProbe.Count, $compatModels.Count)
           }
+
+          $scriptText = [string]::Join([Environment]::NewLine, $patchedLines) + [Environment]::NewLine
           Set-Content -LiteralPath $scriptPath -Value $scriptText -Encoding UTF8
-          Write-Host 'CrispEmbed E5 smoke probe patched and verified.' -ForegroundColor Green
+
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error ("{0}:{1}: {2}" -f $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message) }
+            throw 'Patched prepare-offline-runtime.ps1 failed PowerShell syntax validation.'
+          }
+
+          Write-Host 'CrispEmbed E5 smoke probe patched, verified, and syntax-checked.' -ForegroundColor Green
 
       - name: Validate PowerShell script syntax
         shell: pwsh
