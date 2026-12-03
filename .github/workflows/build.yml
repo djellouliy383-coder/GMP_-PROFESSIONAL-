@@ -27,35 +27,8 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: Checkout repository (SHA-256 object format)
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
-
-          # This repository uses Git SHA-256 object IDs. Initialize the local
-          # repository with the same object format before fetching from origin.
-          git init --object-format=sha256 .
-          if ($LASTEXITCODE -ne 0) {
-            throw 'Git does not support initializing a SHA-256 object-format repository on this runner.'
-          }
-
-          $remote = "https://github.com/$env:GITHUB_REPOSITORY.git"
-          git remote add origin $remote
-          if ($LASTEXITCODE -ne 0) { throw 'Could not configure origin remote.' }
-
-          $credentialBytes = [System.Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN")
-          $credential = [Convert]::ToBase64String($credentialBytes)
-          git -c "http.extraheader=AUTHORIZATION: basic $credential" fetch --no-tags --depth=1 origin refs/heads/main
-          if ($LASTEXITCODE -ne 0) { throw 'Fetching the main branch failed.' }
-
-          git checkout -B main FETCH_HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Checking out the fetched main branch failed.' }
-
-          git rev-parse --show-object-format
-          if ($LASTEXITCODE -ne 0) { throw 'Could not verify Git object format.' }
+      - name: Checkout repository
+        uses: actions/checkout@v5
 
       - name: Setup Python
         uses: actions/setup-python@v6
@@ -96,7 +69,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            if ($prepareText -notmatch [regex]::Escape('2026-12-02-e5-cstr-q8-crispembed-v9.1-foreach-fix')) { return $false }
+            if ($prepareText -notmatch [regex]::Escape('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2')) { return $false }
             return $true
           }
 
@@ -110,14 +83,9 @@ jobs:
           }
           else {
             # Otherwise, extract uploaded ZIP archives automatically.
-            # Pin this workflow to the source archive audited for this build.
-            # Do not silently select a different or older ZIP from the repository.
-            $requiredArchiveName = 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_1.zip'
-            $archives = @(Get-ChildItem -LiteralPath $workspace -Filter $requiredArchiveName -File -Recurse |
-              Where-Object { $_.FullName -notmatch '[\\/](\.git|artifacts)[\\/]' })
-            if ($archives.Count -gt 1) {
-              throw "More than one copy of the required source archive was found: $requiredArchiveName"
-            }
+            $archives = Get-ChildItem -LiteralPath $workspace -Filter '*.zip' -File -Recurse |
+              Where-Object { $_.FullName -notmatch '[\\/](\.git|artifacts)[\\/]' } |
+              Sort-Object LastWriteTimeUtc -Descending
 
             if (-not $archives) {
               throw 'No source ZIP was found. Upload the GMP source ZIP to the repository, then run this workflow.'
@@ -154,7 +122,7 @@ jobs:
             }
 
             if (-not $sourceRoot) {
-              throw 'ZIP files were found, but none contained the complete GMP_NextGen solution and required offline-runtime revision 2026-12-02-e5-cstr-q8-crispembed-v9.1-foreach-fix. Replace older ZIP archives with the latest audited archive.'
+              throw 'ZIP files were found, but none contained the complete GMP_NextGen solution and required offline-runtime revision 2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2. Replace older ZIP archives with the latest audited archive.'
             }
           }
 
@@ -162,110 +130,6 @@ jobs:
           Write-Host "Source origin: $sourceOrigin"
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
-
-      - name: Patch CrispEmbed ggml license URL for submodule layout
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
-          $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-
-          # The CrispEmbed source archive omits the ggml git submodule. Its
-          # license must be fetched from the pinned upstream submodule project,
-          # not from CrispEmbed/ggml (which returns 404).
-          $needle = 'Invoke-WebRequest -Uri $Url'
-          $replacement = @'
-          if ($Url -match 'raw\.githubusercontent\.com/CrispStrobe/CrispEmbed/[^/]+/ggml/LICENSE') {
-            $Url = 'https://raw.githubusercontent.com/CrispStrobe/ggml/sync/upstream-v0.17/LICENSE'
-            Write-Host "Redirecting ggml license fetch to the upstream submodule license: $Url"
-          }
-          Invoke-WebRequest -Uri $Url
-          '@
-          $index = $scriptText.IndexOf($needle, [StringComparison]::Ordinal)
-          if ($index -lt 0) {
-            throw 'Could not find the license download command to patch in prepare-offline-runtime.ps1.'
-          }
-          $scriptText = $scriptText.Substring(0, $index) + $replacement + $scriptText.Substring($index + $needle.Length)
-          if ($scriptText -notmatch 'CrispStrobe/ggml/sync/upstream-v0\.17/LICENSE') {
-            throw 'CrispEmbed ggml license URL patch was not applied.'
-          }
-          Set-Content -LiteralPath $scriptPath -Value $scriptText -Encoding UTF8
-          Write-Host 'CrispEmbed ggml submodule license URL patch applied.' -ForegroundColor Green
-
-      - name: Patch CrispEmbed E5 smoke probe to supported health and embeddings endpoints
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
-          $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          $lines = $scriptText -split '\r?\n'
-          $lineIndexes = @()
-          for ($i = 0; $i -lt $lines.Length; $i++) {
-            if ($lines[$i] -match '(?i)^\s*\$models\s*=.*127\.0\.0\.1:18767/v1/models') {
-              $lineIndexes += $i
-            }
-          }
-
-          if ($lineIndexes.Count -ne 1) {
-            $hits = @()
-            for ($i = 0; $i -lt $lines.Length; $i++) {
-              if ($lines[$i] -match '(?i)18767.*v1/models|v1/models.*18767') {
-                $hits += ("line {0}: {1}" -f ($i + 1), $lines[$i].Trim())
-              }
-            }
-            throw ("Expected exactly one CrispEmbed /v1/models assignment, found {0}. Matching endpoint lines: {1}" -f $lineIndexes.Count, ($hits -join ' | '))
-          }
-
-          $replacement = @(
-            '$ready = Invoke-RestMethod -Uri "http://127.0.0.1:18767/health/ready"'
-            '$probeBody = @{ input = @("GMP offline embedding runtime smoke test"); model = "multilingual-e5-small" } | ConvertTo-Json -Compress'
-            '$probe = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18767/v1/embeddings" -ContentType "application/json" -Body $probeBody'
-            'if (-not $probe.data -or -not $probe.data[0].embedding) {'
-            '  throw "CrispEmbed readiness passed, but the multilingual E5 embedding smoke request returned no vector."'
-            '}'
-            '$models = [pscustomobject]@{ data = @([pscustomobject]@{ id = "multilingual-e5-small" }) }'
-          )
-
-          $index = $lineIndexes[0]
-          $before = @()
-          if ($index -gt 0) { $before = $lines[0..($index - 1)] }
-          $after = @()
-          if ($index -lt ($lines.Length - 1)) { $after = $lines[($index + 1)..($lines.Length - 1)] }
-          $patchedLines = @($before) + $replacement + @($after)
-
-          # Validate the actual line array before writing. Use the platform
-          # newline; PowerShell does not interpret C-style \r\n escapes.
-          $oldProbe = @($patchedLines | Where-Object {
-            $_ -match '(?i)^\s*\$models\s*=.*127\.0\.0\.1:18767/v1/models'
-          })
-          $readyProbe = @($patchedLines | Where-Object {
-            $_ -match '(?i)^\s*\$ready\s*=\s*Invoke-RestMethod.*127\.0\.0\.1:18767/health/ready'
-          })
-          $embeddingProbe = @($patchedLines | Where-Object {
-            $_ -match '(?i)^\s*\$probe\s*=\s*Invoke-RestMethod.*127\.0\.0\.1:18767/v1/embeddings'
-          })
-          $compatModels = @($patchedLines | Where-Object {
-            $_ -match '(?i)^\s*\$models\s*=\s*\[pscustomobject\]'
-          })
-          if ($oldProbe.Count -ne 0 -or $readyProbe.Count -ne 1 -or
-              $embeddingProbe.Count -ne 1 -or $compatModels.Count -ne 1) {
-            throw ("CrispEmbed E5 patch validation failed. old={0}, ready={1}, embeddings={2}, compatibility={3}" -f $oldProbe.Count, $readyProbe.Count, $embeddingProbe.Count, $compatModels.Count)
-          }
-
-          $scriptText = [string]::Join([Environment]::NewLine, $patchedLines) + [Environment]::NewLine
-          Set-Content -LiteralPath $scriptPath -Value $scriptText -Encoding UTF8
-
-          $tokens = $null
-          $parseErrors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors) | Out-Null
-          if ($parseErrors.Count -gt 0) {
-            $parseErrors | ForEach-Object { Write-Error ("{0}:{1}: {2}" -f $_.Extent.StartLineNumber, $_.Extent.StartColumnNumber, $_.Message) }
-            throw 'Patched prepare-offline-runtime.ps1 failed PowerShell syntax validation.'
-          }
-
-          Write-Host 'CrispEmbed E5 smoke probe patched, verified, and syntax-checked.' -ForegroundColor Green
 
       - name: Validate PowerShell script syntax
         shell: pwsh
@@ -300,7 +164,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-02-e5-cstr-q8-crispembed-v9.1-foreach-fix')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
@@ -308,6 +172,9 @@ jobs:
           if ($scriptText -notmatch '274299fdb785d87e8d907a24af76016cb1a8a1d8') { throw 'Immutable cstr E5 model revision is missing.' }
           if ($scriptText -notmatch '\$crispTag = ''v0.17.21''') { throw 'Pinned CrispEmbed v0.17.21 source tag is missing.' }
           if ($scriptText -notmatch 'crispembed-server.exe') { throw 'E5 runtime must use crispembed-server.exe, not standard llama-server.' }
+          if ($scriptText -notmatch 'expectedChatModelSha256 = ''da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4''') { throw 'Pinned Qwen3 low-memory model SHA-256 pre-load check is missing.' }
+          if ($scriptText -notmatch 'Get-ChatStartupDiagnostics') { throw 'Local chat crash diagnostics are missing.' }
+          if ($scriptText -notmatch 'local-chat.stderr.log') { throw 'Local chat stderr capture is missing.' }
           if ($scriptText -notmatch "crispembed-server") { throw 'CrispEmbed server build target is missing.' }
           if ($scriptText -match 'api\.github\.com/repos/tesseract-ocr/tessdata_fast/commits') { throw 'Tesseract language-data bootstrap must not depend on GitHub REST API commit lookup.' }
           if ($scriptText -notmatch 'raw\.githubusercontent\.com/tesseract-ocr/tessdata_fast/main') { throw 'Direct tessdata_fast raw download fallback is missing.' }
@@ -388,53 +255,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $workDirectory = Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime'
-          $crispBuildDirectory = Join-Path $workDirectory 'CrispEmbed-build'
-
-          # The restored runtime cache may contain a CMakeCache created before
-          # Winsock was added. LDFLAGS is only imported during initial configure,
-          # so remove this target's stale build directory before configuring.
-          if (Test-Path -LiteralPath $crispBuildDirectory) {
-            Remove-Item -LiteralPath $crispBuildDirectory -Recurse -Force
-            Write-Host "Removed stale CrispEmbed CMake cache: $crispBuildDirectory"
-          }
-
-          # cpp-httplib's Windows server target requires Winsock. Inject the
-          # library into CMake's configure cache so it is linked after objects.
-          $realCmake = (Get-Command cmake.exe -ErrorAction Stop).Source
-          if (-not $realCmake) { throw 'Could not locate cmake.exe for CrispEmbed.' }
-          $env:GMP_REAL_CMAKE = $realCmake
-          $wrapperDirectory = Join-Path $env:RUNNER_TEMP 'gmp-cmake-winsock-wrapper'
-          New-Item -ItemType Directory -Force -Path $wrapperDirectory | Out-Null
-          $wrapperPath = Join-Path $wrapperDirectory 'cmake.cmd'
-          $wrapperContent = @'
-          @echo off
-          setlocal
-          set "GMP_CMAKE_CONFIGURE=0"
-          for %%A in (%*) do if /I "%%~A"=="-S" set "GMP_CMAKE_CONFIGURE=1"
-          if "%GMP_CMAKE_CONFIGURE%"=="1" (
-            "%GMP_REAL_CMAKE%" %* -DCMAKE_CXX_STANDARD_LIBRARIES=-lws2_32
-          ) else (
-            "%GMP_REAL_CMAKE%" %*
-          )
-          exit /b %ERRORLEVEL%
-          '@
-          Set-Content -LiteralPath $wrapperPath -Value $wrapperContent -Encoding ASCII
-          $env:PATH = "$wrapperDirectory;$env:PATH"
-          Write-Host "CMake wrapper enabled: configure appends CMAKE_CXX_STANDARD_LIBRARIES=-lws2_32."
-
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           Set-Location -LiteralPath $sourceRoot
-          New-Item -ItemType Directory -Force -Path $workDirectory | Out-Null
-          $embeddingLog = Join-Path $workDirectory 'embedding-build.log'
-          try {
-            ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory $workDirectory 2>&1 |
-              Tee-Object -FilePath $embeddingLog
-          }
-          catch {
-            $_ | Out-String | Add-Content -LiteralPath $embeddingLog
-            throw
-          }
+          ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
 
       - name: Save embedding stage cache
         uses: actions/cache/save@v4
