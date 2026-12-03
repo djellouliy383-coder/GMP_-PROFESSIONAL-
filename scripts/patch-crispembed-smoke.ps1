@@ -11,7 +11,7 @@ $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $newRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
 $knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
