@@ -5,15 +5,20 @@ $scriptPath = Join-Path $SourceRoot 'scripts/prepare-offline-runtime.ps1'
 if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) { throw "Offline runtime script not found: $scriptPath" }
 $text = Get-Content -LiteralPath $scriptPath -Raw
 $oldRevision = '2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2'
-$newRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
-if ($text.Contains($newRevision)) { Write-Host 'CrispEmbed patch v9.3 already applied.' -ForegroundColor Green; exit 0 }
-if (-not $text.Contains($oldRevision)) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
+$previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
+$newRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($newRevision)
+if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($newRevision)
+if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
 $finallyAt = $text.IndexOf('    finally { if ($server', $start)
 if ($finallyAt -lt 0) { throw 'Could not locate CrispEmbed server cleanup block.' }
 $end = $text.LastIndexOf('    }', $finallyAt)
 if ($end -lt $start) { throw 'Could not locate end of CrispEmbed smoke-test try block.' }
+}
+if ($needsCrispPatch) {
 $newBlock = @'
         $ready = $false
         for ($i = 0; $i -lt 180; $i++) {
@@ -56,10 +61,22 @@ $newBlock = @'
         }
         Write-Host 'CrispEmbed multilingual E5 smoke test passed: 384-dimensional Arabic query embedding.' -ForegroundColor Green
 '@
-$text = $text.Substring(0, $start) + $newBlock + $text.Substring($end)
-$text = $text.Replace($oldRevision, $newRevision)
+}
+if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
+# Raise llama-server startup verbosity so the next Windows run records the
+# exact GGUF/model-loading stage before any native crash. This does not change
+# model, context, memory mapping, or inference behavior.
+$chatArgsOld = "'--n-gpu-layers', '0', '--threads', '4')"
+$chatArgsNew = "'--n-gpu-layers', '0', '--threads', '4', '-lv', '5')"
+if ($text.Contains($chatArgsOld)) { $text = $text.Replace($chatArgsOld, $chatArgsNew) }
+elseif (-not $text.Contains($chatArgsNew)) { throw 'Could not locate the exact local-chat argument list for verbose diagnostics.' }
+$diagOld = '        "Server: $chatServerPath",'
+$diagNew = '        "Server: $chatServerPath",' + "`r`n" + '        "Server version: $($chatVersionOutput.Trim())",'
+if ($text.Contains($diagOld) -and -not $text.Contains('Server version: $($chatVersionOutput.Trim())')) { $text = $text.Replace($diagOld, $diagNew) }
+if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or -not $text.Contains("'-lv', '5'")) { throw 'Local-chat verbose startup diagnostics patch verification failed.' }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 # Keep the regenerated source archive self-contained and aligned with the live workflow.
@@ -77,4 +94,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed embedding API smoke-test patch v9.3 and synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API and llama-server startup diagnostics patch v9.4; synchronized embedded workflow.' -ForegroundColor Green
