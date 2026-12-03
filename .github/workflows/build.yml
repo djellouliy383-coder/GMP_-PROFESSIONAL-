@@ -105,7 +105,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-procdump-crash-capture-v9.7')
+            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7')
             if (-not ($patchableRevisions | Where-Object { $prepareText.Contains($_) })) { return $false }
             return $true
           }
@@ -206,7 +206,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-qwen-procdump-crash-capture-v9.7')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           if ($patchedScript -notmatch [regex]::Escape("'--parallel', '1'") -or $patchedScript -notmatch [regex]::Escape("'--load-mode', 'none'")) { throw 'Qwen CPU smoke startup flags are incomplete.' }
