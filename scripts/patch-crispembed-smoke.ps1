@@ -128,26 +128,24 @@ if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
     throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
 }
 $testText = Get-Content -LiteralPath $testPath -Raw
-$oldTestAssertion = '        self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", prepare)'
-if (-not $testText.Contains($oldTestAssertion)) {
-    if ($testText -notmatch [regex]::Escape('self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)')) {
-        throw 'Could not find the stale E5 test assertion or its already-updated replacement.'
-    }
-} else {
+$singleQuote = [string][char]39
+$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
+$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
+$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
+if ($testText.Contains($oldTestAssertion)) {
     $newTestAssertions = @'
-        self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)
+        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
         chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)
-        self.assertIn("' + "'" + '--parallel' + "'" + ', ' + "'" + '1' + "'" + '", chat_args)
-        self.assertIn("' + "'" + '-fit' + "'" + ', ' + "'" + 'off' + "'" + '", chat_args)
-        self.assertIn("' + "'" + '-lv' + "'" + ', ' + "'" + '5' + "'" + '", chat_args)
+        self.assertIn("'--load-mode', 'none'", chat_args)
+        self.assertIn("'--parallel', '1'", chat_args)
+        self.assertIn("'-fit', 'off'", chat_args)
+        self.assertIn("'-lv', '5'", chat_args)
 '@
     $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
     Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
 }
 $testText = Get-Content -LiteralPath $testPath -Raw
-if ($testText -notmatch [regex]::Escape('self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)') -or
-    $testText -notmatch [regex]::Escape('self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)')) {
+if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion)) {
     throw 'Build-pipeline regression test does not distinguish Qwen chat flags from E5 embedding flags.'
 }
 
