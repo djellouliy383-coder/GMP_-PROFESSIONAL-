@@ -216,6 +216,7 @@ jobs:
           $expectedChatFlagAssertion = 'self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)'
           $expectedEmbeddingFlagAssertion = 'self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)'
           if (-not $patchedTests.Contains($expectedChatFlagAssertion) -or -not $patchedTests.Contains($expectedEmbeddingFlagAssertion)) { throw 'Source ZIP regression test was not synchronized with Qwen/E5 argument separation.' }
+          if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_WATCHER_START_V1' -or $patchedTests -notmatch '2026-12-03-qwen-procdump-crash-capture-v9.7') { throw 'Source ZIP regression tests do not verify v9.7 ProcDump capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
       - name: Package patched v9.7 source archive
