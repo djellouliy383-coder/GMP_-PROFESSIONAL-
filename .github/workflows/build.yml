@@ -105,7 +105,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')
+            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')
             if (-not ($patchableRevisions | Where-Object { $prepareText.Contains($_) })) { return $false }
             return $true
           }
@@ -181,7 +181,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           Write-Host 'Source ZIP overlay, CrispEmbed API, and Qwen verbose-diagnostics invariants passed.' -ForegroundColor Green
@@ -207,8 +207,8 @@ jobs:
         with:
           name: GMP-NextGen-Source-v9.4
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_3_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_3_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_4_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_4_Audited.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
@@ -245,7 +245,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
@@ -426,7 +426,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { throw 'CrispEmbed patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')) { throw 'CrispEmbed patch revision marker was not applied.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           Write-Host 'CrispEmbed source ZIP overlay and API invariants passed.' -ForegroundColor Green
@@ -438,7 +438,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_3_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_4_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -452,8 +452,8 @@ jobs:
         with:
           name: GMP-NextGen-Source-v9.3
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_3_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_3_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_4_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_4_Audited.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
@@ -490,7 +490,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
