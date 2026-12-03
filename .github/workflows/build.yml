@@ -286,6 +286,8 @@ jobs:
           if ($scriptText -notmatch 'local-chat.stderr.log') { throw 'Local chat stderr capture is missing.' }
           if ($scriptText -notmatch "'-lv', '5'") { throw 'Local chat startup verbosity level 5 is missing.' }
           if ($scriptText -notmatch "'-fit', 'off'") { throw 'Local chat automatic memory fitting must be disabled for the CPU-only Windows smoke test.' }
+          if ($scriptText -notmatch "'--parallel', '1'") { throw 'Local chat smoke test must use one deterministic server slot.' }
+          if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must avoid memory-mapped model loading on Windows.' }
           if (-not $scriptText.Contains('Server version: $($chatVersionOutput.Trim())')) { throw 'Local chat diagnostics must include the exact server version.' }
           if ($scriptText -notmatch "crispembed-server") { throw 'CrispEmbed server build target is missing.' }
           if ($scriptText -match 'api\.github\.com/repos/tesseract-ocr/tessdata_fast/commits') { throw 'Tesseract language-data bootstrap must not depend on GitHub REST API commit lookup.' }
