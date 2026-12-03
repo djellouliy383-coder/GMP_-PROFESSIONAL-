@@ -190,7 +190,7 @@ jobs:
             }
 
             if (-not $sourceRoot) {
-              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v9.4). Verify the archive contents.'
+              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v9.5). Verify the archive contents.'
             }
           }
 
@@ -211,7 +211,7 @@ jobs:
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           Write-Host 'Source ZIP overlay, CrispEmbed API, and Qwen verbose-diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Package patched v9.4 source archive
+      - name: Package patched v9.5 source archive
         if: always() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
@@ -226,7 +226,7 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v9.4 source archive
+      - name: Upload patched v9.5 source archive
         if: always() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
