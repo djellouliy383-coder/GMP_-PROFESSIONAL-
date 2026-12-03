@@ -6,7 +6,7 @@ if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) { throw "Offline r
 $text = Get-Content -LiteralPath $scriptPath -Raw
 $oldRevision = '2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2'
 $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
-$newRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
+$newRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
 $needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($newRevision)
@@ -66,17 +66,18 @@ if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.S
 $text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
-# Raise llama-server startup verbosity so the next Windows run records the
-# exact GGUF/model-loading stage before any native crash. This does not change
-# model, context, memory mapping, or inference behavior.
-$chatArgsOld = "'--n-gpu-layers', '0', '--threads', '4')"
+# Disable llama.cpp automatic device-memory fitting for the local CPU-only
+# server. The Windows build crashed inside common_params_fit_impl while
+# querying device memory; upstream diagnostics explicitly recommend -fit off.
+# Keep verbose logs enabled to confirm the model-loading stage.
+$chatArgsOld = "'--n-gpu-layers', '0', '--threads', '4', '-lv', '5', '-fit', 'off')"
 $chatArgsNew = "'--n-gpu-layers', '0', '--threads', '4', '-lv', '5')"
 if ($text.Contains($chatArgsOld)) { $text = $text.Replace($chatArgsOld, $chatArgsNew) }
 elseif (-not $text.Contains($chatArgsNew)) { throw 'Could not locate the exact local-chat argument list for verbose diagnostics.' }
 $diagOld = '        "Server: $chatServerPath",'
 $diagNew = '        "Server: $chatServerPath",' + "`r`n" + '        "Server version: $($chatVersionOutput.Trim())",'
 if ($text.Contains($diagOld) -and -not $text.Contains('Server version: $($chatVersionOutput.Trim())')) { $text = $text.Replace($diagOld, $diagNew) }
-if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or -not $text.Contains("'-lv', '5'")) { throw 'Local-chat verbose startup diagnostics patch verification failed.' }
+if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or -not $text.Contains("'-lv', '5'") -or -not $text.Contains("'-fit', 'off'")) { throw 'Local-chat memory-fit mitigation and verbose diagnostics patch verification failed.' }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 # Keep the regenerated source archive self-contained and aligned with the live workflow.
