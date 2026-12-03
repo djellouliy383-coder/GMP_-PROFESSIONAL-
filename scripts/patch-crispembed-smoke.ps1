@@ -8,10 +8,11 @@ $oldRevision = '2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2'
 $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
-$newRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($newRevision)
+$werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
+$newRevision = '2026-12-03-qwen-procdump-crash-capture-v9.7'
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
@@ -65,7 +66,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -146,6 +147,87 @@ try {
     $text = $text.Substring(0, $chatServerAnchorIndex) + $werSetupBlock + "`r`n" + $text.Substring($chatServerAnchorIndex)
 }
 
+
+# GMP_PROCDUMP_DIAGNOSTICS_V1: capture native fast-fail outside WER.
+if (-not $text.Contains('# GMP_PROCDUMP_DIAGNOSTICS_V1')) {
+    $procdumpBlock = @'
+# GMP_PROCDUMP_DIAGNOSTICS_V1
+$chatProcDumpDirectory = Join-Path $WorkDirectory 'procdump-tool'
+New-Item -ItemType Directory -Force -Path $chatProcDumpDirectory | Out-Null
+$chatProcDumpSetupLog = Join-Path $WorkDirectory 'local-chat-procdump-setup.log'
+$chatProcDumpStdout = Join-Path $WorkDirectory 'local-chat-procdump.stdout.log'
+$chatProcDumpStderr = Join-Path $WorkDirectory 'local-chat-procdump.stderr.log'
+$chatProcDumpWatcher = $null
+$chatProcDumpExe = $null
+try {
+    $procDumpZip = Join-Path $chatProcDumpDirectory 'procdump.zip'
+    $procDumpExtract = Join-Path $chatProcDumpDirectory 'bin'
+    Invoke-WebRequest -Uri 'https://download.sysinternals.com/files/Procdump.zip' -OutFile $procDumpZip -UseBasicParsing
+    Expand-Archive -LiteralPath $procDumpZip -DestinationPath $procDumpExtract -Force
+    $procDumpCandidate = Get-ChildItem -LiteralPath $procDumpExtract -File |
+        Where-Object { $_.Name -in @('procdump64.exe', 'procdump.exe') } |
+        Sort-Object @{ Expression = { if ($_.Name -eq 'procdump64.exe') { 0 } else { 1 } } } |
+        Select-Object -First 1
+    if (-not $procDumpCandidate) { throw 'Official Sysinternals archive did not contain procdump64.exe or procdump.exe.' }
+    $procDumpSignature = Get-AuthenticodeSignature -FilePath $procDumpCandidate.FullName
+    if ($procDumpSignature.Status -ne 'Valid' -or $procDumpSignature.SignerCertificate.Subject -notmatch 'Microsoft') {
+        throw "ProcDump Authenticode signature is not a valid Microsoft signature. Status=$($procDumpSignature.Status); Subject=$($procDumpSignature.SignerCertificate.Subject)"
+    }
+    $chatProcDumpExe = $procDumpCandidate.FullName
+    "Verified Microsoft-signed ProcDump: $chatProcDumpExe" | Set-Content -LiteralPath $chatProcDumpSetupLog -Encoding UTF8
+} catch {
+    "ProcDump setup failed: $($_.Exception.Message)" | Set-Content -LiteralPath $chatProcDumpSetupLog -Encoding UTF8
+    Write-Warning "ProcDump crash capture is unavailable; continuing with WER diagnostics: $($_.Exception.Message)"
+}
+'@
+    $chatServerAnchor = '$chatServer = $null'
+    $chatServerAnchorIndex = $text.IndexOf($chatServerAnchor)
+    if ($chatServerAnchorIndex -lt 0) { throw 'Could not locate local chat server initialization for ProcDump setup.' }
+    $text = $text.Substring(0, $chatServerAnchorIndex) + $procdumpBlock + [Environment]::NewLine + $text.Substring($chatServerAnchorIndex)
+}
+if (-not $text.Contains('GMP_PROCDUMP_WATCHER_START_V1')) {
+    $watcherAnchor = '$chatServer = Start-Process -FilePath $chatServerPath'
+    $watcherBlock = @'
+# GMP_PROCDUMP_WATCHER_START_V1
+if ($chatProcDumpExe -and (Test-Path -LiteralPath $chatProcDumpExe -PathType Leaf)) {
+    try {
+        $procDumpArgs = @('-accepteula', '-ma', '-e', '-n', '1', '-w', 'llama-server.exe', $chatWerDumpDirectory)
+        $chatProcDumpWatcher = Start-Process -FilePath $chatProcDumpExe -ArgumentList $procDumpArgs -WorkingDirectory $chatProcDumpDirectory -PassThru -WindowStyle Hidden -RedirectStandardOutput $chatProcDumpStdout -RedirectStandardError $chatProcDumpStderr
+        Write-Host "ProcDump watcher started (PID=$($chatProcDumpWatcher.Id)); waiting for llama-server.exe unhandled exception." -ForegroundColor Cyan
+    } catch {
+        "ProcDump watcher start failed: $($_.Exception.Message)" | Add-Content -LiteralPath $chatProcDumpSetupLog -Encoding UTF8
+        Write-Warning "Could not start ProcDump watcher: $($_.Exception.Message)"
+    }
+}
+'@
+    $watcherIndex = $text.IndexOf($watcherAnchor)
+    if ($watcherIndex -lt 0) { throw 'Could not locate llama-server Start-Process statement for ProcDump watcher.' }
+    $text = $text.Substring(0, $watcherIndex) + $watcherBlock + [Environment]::NewLine + $text.Substring($watcherIndex)
+}
+if (-not $text.Contains('GMP_PROCDUMP_REPORT_V1')) {
+    $reportAnchor = '    return ($diagnosticParts -join "' + [char]96 + 'n")'
+    $reportBlock = @'
+    # GMP_PROCDUMP_REPORT_V1
+    if ($chatProcDumpWatcher) {
+        try { [void]$chatProcDumpWatcher.WaitForExit(10000) } catch { }
+    }
+    foreach ($procDumpLog in @($chatProcDumpSetupLog, $chatProcDumpStdout, $chatProcDumpStderr)) {
+        if ($procDumpLog -and (Test-Path -LiteralPath $procDumpLog -PathType Leaf)) {
+            $diagnosticParts += "--- $([IO.Path]::GetFileName($procDumpLog)) ---"
+            $diagnosticParts += (Get-Content -LiteralPath $procDumpLog -Tail 100 | Out-String)
+        }
+    }
+    if (Test-Path -LiteralPath $chatWerDumpDirectory -PathType Container) {
+        $procDumpFiles = @(Get-ChildItem -LiteralPath $chatWerDumpDirectory -Filter '*.dmp' -File -ErrorAction SilentlyContinue)
+        foreach ($procDumpFile in $procDumpFiles) {
+            $diagnosticParts += "Captured process dump: $($procDumpFile.FullName) ($($procDumpFile.Length) bytes)"
+        }
+    }
+'@
+    if (-not $text.Contains($reportAnchor)) { throw 'Could not locate startup diagnostics return point for ProcDump report.' }
+    $text = $text.Replace($reportAnchor, $reportBlock + [Environment]::NewLine + $reportAnchor)
+}
+
 # GMP_WER_EVENT_DIAGNOSTICS_V1: collect Event IDs 1000/1001 after native failure.
 if (-not $text.Contains('# GMP_WER_EVENT_DIAGNOSTICS_V1')) {
     $diagnosticsReturn = '    return ($diagnosticParts -join "`n")'
@@ -217,12 +299,17 @@ $werTestAssertions = @'
         self.assertIn("Get-ChatStartupDiagnostics", workflow)
         self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
         self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
+        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("Get-AuthenticodeSignature", prepare)
         self.assertIn("Get-WinEvent", prepare)
         self.assertIn("DumpType", prepare)
         self.assertIn("local-chat-crash-events.txt", prepare)
         self.assertIn("wer-dumps/*.dmp", workflow)
         self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-03-qwen-wer-crash-diagnostics-v9.6", workflow)
+        self.assertIn("2026-12-03-qwen-procdump-crash-capture-v9.7", workflow)
 '@
 if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
     $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
@@ -249,4 +336,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API and llama-server startup diagnostics patch v9.5; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API and llama-server ProcDump crash-capture patch v9.7; synchronized embedded workflow.' -ForegroundColor Green
