@@ -105,7 +105,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')
+            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')
             if (-not ($patchableRevisions | Where-Object { $prepareText.Contains($_) })) { return $false }
             return $true
           }
@@ -131,52 +131,66 @@ jobs:
             $extractBase = Join-Path $env:RUNNER_TEMP 'gmp-source-extracted'
             New-Item -ItemType Directory -Force -Path $extractBase | Out-Null
             $index = 0
+
             foreach ($archive in $archives) {
-              # Some uploaded files are artifact wrappers: the outer ZIP only
-              # contains the actual audited source ZIP and its .sha256 sidecar.
-              # Walk nested ZIP layers (bounded to three) instead of assuming
-              # the first extraction level contains the solution.
-              $pending = [System.Collections.Generic.Queue[object]]::new()
-              $pending.Enqueue([pscustomobject]@{ Path = $archive.FullName; Depth = 0; Origin = $archive.Name })
-              while ($pending.Count -gt 0 -and -not $sourceRoot) {
-                $item = $pending.Dequeue()
-                $index++
-                $destination = Join-Path $extractBase ("archive-{0}" -f $index)
-                New-Item -ItemType Directory -Force -Path $destination | Out-Null
-                Write-Host "Extracting ZIP layer $($item.Depth): $($item.Path)"
-                try {
-                  Expand-Archive -LiteralPath $item.Path -DestinationPath $destination -Force
-                }
-                catch {
-                  Write-Warning "Could not extract ZIP layer '$($item.Path)': $($_.Exception.Message)"
-                  continue
-                }
+              $index++
+              $destination = Join-Path $extractBase ("archive-{0}" -f $index)
+              New-Item -ItemType Directory -Force -Path $destination | Out-Null
+              Write-Host "Extracting: $($archive.FullName)"
+              try {
+                Expand-Archive -LiteralPath $archive.FullName -DestinationPath $destination -Force
+              }
+              catch {
+                Write-Warning "Could not extract $($archive.Name): $($_.Exception.Message)"
+                continue
+              }
 
-                $solutions = Get-ChildItem -LiteralPath $destination -Filter 'GMP_NextGen.sln' -File -Recurse
-                foreach ($solution in $solutions) {
-                  $candidate = $solution.Directory.FullName
-                  if (Test-GmpRoot $candidate) {
-                    $sourceRoot = $candidate
-                    $sourceOrigin = $item.Origin
-                    Write-Host "Selected validated source archive: $sourceOrigin" -ForegroundColor Green
-                    break
-                  }
+              # Accept both a normal source ZIP and a downloaded Actions-artifact
+              # wrapper whose first-level contents include the actual source ZIP.
+              $solutions = Get-ChildItem -LiteralPath $destination -Filter 'GMP_NextGen.sln' -File -Recurse
+              foreach ($solution in $solutions) {
+                $candidate = $solution.Directory.FullName
+                if (Test-GmpRoot $candidate) {
+                  $sourceRoot = $candidate
+                  $sourceOrigin = $archive.Name
+                  Write-Host "Selected validated source archive: $($archive.Name)" -ForegroundColor Green
+                  break
                 }
-                if ($sourceRoot) { break }
+              }
 
-                if ($item.Depth -lt 3) {
-                  $nested = Get-ChildItem -LiteralPath $destination -Filter '*.zip' -File -Recurse |
-                    Where-Object { $_.FullName -notmatch '\\.sha256$' }
-                  foreach ($nestedArchive in $nested) {
-                    $pending.Enqueue([pscustomobject]@{ Path = $nestedArchive.FullName; Depth = ($item.Depth + 1); Origin = ("{0} -> {1}" -f $item.Origin, $nestedArchive.Name) })
+              if (-not $sourceRoot) {
+                $nestedArchives = Get-ChildItem -LiteralPath $destination -Filter '*.zip' -File -Recurse
+                foreach ($nestedArchive in $nestedArchives) {
+                  $index++
+                  $nestedDestination = Join-Path $extractBase ("archive-{0}-nested" -f $index)
+                  New-Item -ItemType Directory -Force -Path $nestedDestination | Out-Null
+                  Write-Host "Extracting nested source ZIP: $($nestedArchive.FullName)"
+                  try {
+                    Expand-Archive -LiteralPath $nestedArchive.FullName -DestinationPath $nestedDestination -Force
                   }
+                  catch {
+                    Write-Warning "Could not extract nested ZIP '$($nestedArchive.Name)': $($_.Exception.Message)"
+                    continue
+                  }
+
+                  $nestedSolutions = Get-ChildItem -LiteralPath $nestedDestination -Filter 'GMP_NextGen.sln' -File -Recurse
+                  foreach ($solution in $nestedSolutions) {
+                    $candidate = $solution.Directory.FullName
+                    if (Test-GmpRoot $candidate) {
+                      $sourceRoot = $candidate
+                      $sourceOrigin = "$($archive.Name) -> $($nestedArchive.Name)"
+                      Write-Host "Selected validated nested source archive: $sourceOrigin" -ForegroundColor Green
+                      break
+                    }
+                  }
+                  if ($sourceRoot) { break }
                 }
               }
               if ($sourceRoot) { break }
             }
 
             if (-not $sourceRoot) {
-              throw 'ZIP archives were found, but no direct or nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v9.4). Verify the uploaded archive structure and contents.'
+              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v9.4). Verify the archive contents.'
             }
           }
 
@@ -192,7 +206,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           Write-Host 'Source ZIP overlay, CrispEmbed API, and Qwen verbose-diagnostics invariants passed.' -ForegroundColor Green
@@ -256,7 +270,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
@@ -272,249 +286,6 @@ jobs:
           if ($scriptText -notmatch 'local-chat.stderr.log') { throw 'Local chat stderr capture is missing.' }
           if ($scriptText -notmatch "'-lv', '5'") { throw 'Local chat startup verbosity level 5 is missing.' }
           if (-not $scriptText.Contains('Server version: $($chatVersionOutput.Trim())')) { throw 'Local chat diagnostics must include the exact server version.' }
-          if ($scriptText -notmatch "crispembed-server") { throw 'CrispEmbed server build target is missing.' }
-          if ($scriptText -match 'api\.github\.com/repos/tesseract-ocr/tessdata_fast/commits') { throw 'Tesseract language-data bootstrap must not depend on GitHub REST API commit lookup.' }
-          if ($scriptText -notmatch 'raw\.githubusercontent\.com/tesseract-ocr/tessdata_fast/main') { throw 'Direct tessdata_fast raw download fallback is missing.' }
-          if ($scriptText -notmatch "reset', '--hard', 'HEAD") { throw 'Bootstrap must reset cached tracked source edits before checkout.' }
-          if ($scriptText -notmatch "checkout', '--force', '--detach', 'FETCH_HEAD") { throw 'Bootstrap must force-detach checkout of the fetched pinned commit.' }
-          if ($scriptText -notmatch 'gmp-build-signature') { throw 'Build cache provenance signature is missing.' }
-          Write-Host 'Offline llama + CrispEmbed bootstrap revision and checkout/cache invariants passed.' -ForegroundColor Green
-
-      - name: Run source and migration tests before downloading large runtimes
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          Set-Location -LiteralPath $sourceRoot
-          python scripts/run-python-tests.py
-
-      # Restore any completed stage from earlier runs. A cache is saved after
-      # every stage so the next run resumes instead of starting from zero.
-      - name: Restore offline runtime stage cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ steps.source.outputs.source_root }}/runtime
-            ${{ runner.temp }}/gmp-offline-runtime
-          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-bootstrap
-          restore-keys: |
-            gmp-offline-runtime-
-
-      - name: Prepare offline OCR (Tesseract) runtime
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          Set-Location -LiteralPath $sourceRoot
-          ./scripts/prepare-offline-runtime.ps1 -Stage Tesseract -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
-
-      - name: Save Tesseract stage cache
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ steps.source.outputs.source_root }}/runtime
-            ${{ runner.temp }}/gmp-offline-runtime
-          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-tesseract
-
-      - name: Prepare Poppler PDF runtime
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          Set-Location -LiteralPath $sourceRoot
-          ./scripts/prepare-offline-runtime.ps1 -Stage Poppler -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
-
-      - name: Save Poppler stage cache
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ steps.source.outputs.source_root }}/runtime
-            ${{ runner.temp }}/gmp-offline-runtime
-          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-poppler
-
-      - name: Prepare llama.cpp local inference runtime
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          Set-Location -LiteralPath $sourceRoot
-          ./scripts/prepare-offline-runtime.ps1 -Stage Llama -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
-
-      - name: Save llama.cpp stage cache
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ steps.source.outputs.source_root }}/runtime
-            ${{ runner.temp }}/gmp-offline-runtime
-          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-llama
-
-      - name: Build CrispEmbed E5 runtime and download multilingual E5 model
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          Set-Location -LiteralPath $sourceRoot
-          ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
-
-      - name: Save embedding stage cache
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ steps.source.outputs.source_root }}/runtime
-            ${{ runner.temp }}/gmp-offline-runtime
-          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-embedding
-
-      - name: Verify offline runtimes and write provenance manifest
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          Set-Location -LiteralPath $sourceRoot
-          ./scripts/prepare-offline-runtime.ps1 -Stage All -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
-
-      - name: Save completed offline runtime cache
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ steps.source.outputs.source_root }}/runtime
-            ${{ runner.temp }}/gmp-offline-runtime
-          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-complete
-
-      - name: Build, run tests and package Windows x64
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'scripts/build-windows.ps1'))) {
-            throw "Build script missing from selected source root: $sourceRoot"
-          }
-          Set-Location -LiteralPath $sourceRoot
-          ./scripts/build-windows.ps1 -Configuration Release -Runtime win-x64
-
-      - name: Upload offline-runtime smoke diagnostics on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: GMP-NextGen-runtime-smoke-diagnostics
-          path: |
-            ${{ runner.temp }}/gmp-offline-runtime/*.log
-            ${{ steps.source.outputs.source_root }}/runtime/embedding/*.log
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Upload Windows x64 package
-        uses: actions/upload-artifact@v4
-        with:
-          name: GMP-NextGen-Windows-x64
-          path: |
-            ${{ steps.source.outputs.source_root }}/artifacts/GMP-NextGen-win-x64.zip
-            ${{ steps.source.outputs.source_root }}/artifacts/GMP-NextGen-win-x64.zip.sha256
-          if-no-files-found: error
-          retention-days: 30
- }
-                  foreach ($nestedArchive in $nested) {
-                    $pending.Enqueue([pscustomobject]@{ Path = $nestedArchive.FullName; Depth = ($item.Depth + 1); Origin = ("{0} -> {1}" -f $item.Origin, $nestedArchive.Name) })
-                  }
-                }
-              }
-              if ($sourceRoot) { break }
-            }
-
-            if (-not $sourceRoot) {
-              throw 'ZIP archives were found, but no direct or nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v9.4). Verify the uploaded archive structure and contents.'
-            }
-          }
-
-          Write-Host "Validated source root: $sourceRoot"
-          Write-Host "Source origin: $sourceOrigin"
-          "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
-          "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
-
-      - name: Apply and verify CrispEmbed v0.17.21 embedding API patch
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
-          $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')) { throw 'CrispEmbed patch revision marker was not applied.' }
-          if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
-          if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
-          Write-Host 'CrispEmbed source ZIP overlay and API invariants passed.' -ForegroundColor Green
-
-      - name: Package patched v9.3 source archive
-        if: always() && steps.source.outputs.source_root != ''
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_4_Audited.zip'
-          if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
-          [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-          $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -LiteralPath "$archivePath.sha256" -Value "$hash  $(Split-Path -Leaf $archivePath)" -Encoding ascii
-          Write-Host "Created patched source archive: $archivePath"
-          Write-Host "SHA-256: $hash"
-
-      - name: Upload patched v9.3 source archive
-        if: always() && steps.source.outputs.source_root != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: GMP-NextGen-Source-v9.3
-          path: |
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_4_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_4_Audited.zip.sha256
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Validate PowerShell script syntax
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $scripts = Get-ChildItem -LiteralPath $sourceRoot -Filter '*.ps1' -File -Recurse
-          if (-not $scripts) { throw "No PowerShell scripts found under: $sourceRoot" }
-          $parseFailures = @()
-          foreach ($scriptFile in $scripts) {
-            $tokens = $null
-            $parseErrors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile(
-              $scriptFile.FullName,
-              [ref]$tokens,
-              [ref]$parseErrors
-            ) | Out-Null
-            foreach ($parseError in $parseErrors) {
-              $parseFailures += "{0}:{1}:{2}: {3}" -f $scriptFile.FullName, $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message
-            }
-          }
-          if ($parseFailures.Count -gt 0) {
-            $parseFailures | ForEach-Object { Write-Error $_ }
-            throw "PowerShell syntax validation failed for $($parseFailures.Count) error(s)."
-          }
-          Write-Host "PowerShell syntax validation passed for $($scripts.Count) script(s)." -ForegroundColor Green
-
-      - name: Validate offline llama bootstrap revision and safety invariants
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
-          $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
-          if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
-          if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
-          if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
-          if ($scriptText -notmatch 'cstr/multilingual-e5-small-GGUF') { throw 'Pinned cstr E5 model source is missing.' }
-          if ($scriptText -notmatch '274299fdb785d87e8d907a24af76016cb1a8a1d8') { throw 'Immutable cstr E5 model revision is missing.' }
-          if ($scriptText -notmatch '\$crispTag = ''v0.17.21''') { throw 'Pinned CrispEmbed v0.17.21 source tag is missing.' }
-          if ($scriptText -notmatch 'crispembed-server.exe') { throw 'E5 runtime must use crispembed-server.exe, not standard llama-server.' }
-          if ($scriptText -notmatch '/health/ready') { throw 'CrispEmbed readiness probe must use /health/ready.' }
-          if ($scriptText -notmatch '/v1/embeddings') { throw 'CrispEmbed embedding smoke test endpoint is missing.' }
-          if ($scriptText -match '127\.0\.0\.1:18767/v1/models') { throw 'CrispEmbed embedding smoke test must not call unsupported /v1/models.' }
-          if ($scriptText -notmatch 'expectedChatModelSha256 = ''da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4''') { throw 'Pinned Qwen3 low-memory model SHA-256 pre-load check is missing.' }
-          if ($scriptText -notmatch 'Get-ChatStartupDiagnostics') { throw 'Local chat crash diagnostics are missing.' }
-          if ($scriptText -notmatch 'local-chat.stderr.log') { throw 'Local chat stderr capture is missing.' }
           if ($scriptText -notmatch "crispembed-server") { throw 'CrispEmbed server build target is missing.' }
           if ($scriptText -match 'api\.github\.com/repos/tesseract-ocr/tessdata_fast/commits') { throw 'Tesseract language-data bootstrap must not depend on GitHub REST API commit lookup.' }
           if ($scriptText -notmatch 'raw\.githubusercontent\.com/tesseract-ocr/tessdata_fast/main') { throw 'Direct tessdata_fast raw download fallback is missing.' }
