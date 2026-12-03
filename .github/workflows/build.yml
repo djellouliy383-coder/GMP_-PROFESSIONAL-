@@ -227,10 +227,13 @@ jobs:
           if ($index -lt ($lines.Length - 1)) { $after = $lines[($index + 1)..($lines.Length - 1)] }
           $lines = @($before) + $replacement + @($after)
           $scriptText = $lines -join "\r\n"
-          if ($scriptText -match '(?i)127\.0\.0\.1:18767/v1/models' -or
-              $scriptText -notmatch '127\.0\.0\.1:18767/health/ready' -or
-              $scriptText -notmatch '127\.0\.0\.1:18767/v1/embeddings') {
-            throw 'CrispEmbed E5 endpoint patch verification failed.'
+          # Verify that the executable models assignment was replaced. The
+          # old URL may legitimately remain in comments or diagnostic text.
+          if ($scriptText -match '(?im)^\s*\$models\s*=.*127\.0\.0\.1:18767/v1/models' -or
+              $scriptText -notmatch '(?im)^\s*\$ready\s*=\s*Invoke-RestMethod.*127\.0\.0\.1:18767/health/ready' -or
+              $scriptText -notmatch '(?im)^\s*\$probe\s*=\s*Invoke-RestMethod.*127\.0\.0\.1:18767/v1/embeddings' -or
+              $scriptText -notmatch '(?im)^\s*\$models\s*=\s*\[pscustomobject\]') {
+            throw 'CrispEmbed E5 endpoint patch verification failed: replacement lines are missing or the old executable models probe remains.'
           }
           Set-Content -LiteralPath $scriptPath -Value $scriptText -Encoding UTF8
           Write-Host 'CrispEmbed E5 smoke probe patched and verified.' -ForegroundColor Green
