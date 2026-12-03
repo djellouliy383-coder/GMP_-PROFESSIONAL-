@@ -29,6 +29,7 @@ jobs:
     steps:
       # This repository uses Git SHA-256 object IDs (64 hex characters).
       # actions/checkout initializes a SHA-1 repository and cannot fetch this commit.
+      # This is the SHA-256-compatible replacement for actions/checkout@v5.
       - name: Checkout repository (SHA-256 object format)
         shell: pwsh
         env:
