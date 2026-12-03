@@ -316,6 +316,24 @@ if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_
     Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
 }
 $testText = Get-Content -LiteralPath $testPath -Raw
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7')
+if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
+    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
+    $procdumpTestAssertions = @'
+        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
+        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("Get-AuthenticodeSignature", prepare)
+'@
+    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
+    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
+    $testText = Get-Content -LiteralPath $testPath -Raw
+}
+if (-not $testText.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or -not $testText.Contains('GMP_PROCDUMP_WATCHER_START_V1')) {
+    throw 'Source ZIP regression tests were not advanced to v9.7 ProcDump capture.'
+}
 if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
     -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
     throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
