@@ -121,6 +121,36 @@ if ($text.Contains($diagOld) -and -not $text.Contains('Server version: $($chatVe
 if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or $text -notmatch "(?i)'-lv'\s*,\s*'5'" -or $text -notmatch "(?i)'-fit'\s*,\s*'off'" -or $text -notmatch "(?i)'--parallel'\s*,\s*'1'" -or $text -notmatch "(?i)'--load-mode'\s*,\s*'none'") { throw 'Local-chat CPU startup mitigation and verbose diagnostics patch verification failed.' }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
+# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
+# The E5 embedding server must remain free of llama.cpp chat-server options.
+$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
+if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
+    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$oldTestAssertion = '        self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", prepare)'
+if (-not $testText.Contains($oldTestAssertion)) {
+    if ($testText -notmatch [regex]::Escape('self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)')) {
+        throw 'Could not find the stale E5 test assertion or its already-updated replacement.'
+    }
+} else {
+    $newTestAssertions = @'
+        self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)
+        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
+        self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)
+        self.assertIn("' + "'" + '--parallel' + "'" + ', ' + "'" + '1' + "'" + '", chat_args)
+        self.assertIn("' + "'" + '-fit' + "'" + ', ' + "'" + 'off' + "'" + '", chat_args)
+        self.assertIn("' + "'" + '-lv' + "'" + ', ' + "'" + '5' + "'" + '", chat_args)
+'@
+    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+if ($testText -notmatch [regex]::Escape('self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)') -or
+    $testText -notmatch [regex]::Escape('self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)')) {
+    throw 'Build-pipeline regression test does not distinguish Qwen chat flags from E5 embedding flags.'
+}
+
 # Keep the regenerated source archive self-contained and aligned with the live workflow.
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
