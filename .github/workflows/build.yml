@@ -166,7 +166,18 @@ jobs:
 
                 if ($item.Depth -lt 3) {
                   $nested = Get-ChildItem -LiteralPath $destination -Filter '*.zip' -File -Recurse |
-                    Where-Object { $_.FullName -notmatch '\.sha256
+                    Where-Object { $_.FullName -notmatch '\\.sha256$' }
+                  foreach ($nestedArchive in $nested) {
+                    $pending.Enqueue([pscustomobject]@{ Path = $nestedArchive.FullName; Depth = ($item.Depth + 1); Origin = ("{0} -> {1}" -f $item.Origin, $nestedArchive.Name) })
+                  }
+                }
+              }
+              if ($sourceRoot) { break }
+            }
+
+            if (-not $sourceRoot) {
+              throw 'ZIP archives were found, but no direct or nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v9.4). Verify the uploaded archive structure and contents.'
+            }
           }
 
           Write-Host "Validated source root: $sourceRoot"
