@@ -27,8 +27,43 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
+      # This repository uses Git SHA-256 object IDs (64 hex characters).
+      # actions/checkout initializes a SHA-1 repository and cannot fetch this commit.
+      - name: Checkout repository (SHA-256 object format)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:GITHUB_WORKSPACE
+
+          git init --object-format=sha256 .
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Git cannot initialize a SHA-256 object-format repository on this runner.'
+          }
+
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not configure origin remote.' }
+
+          $credentialBytes = [System.Text.Encoding]::ASCII.GetBytes("x-access-token:$env:GH_TOKEN")
+          $credential = [Convert]::ToBase64String($credentialBytes)
+          git -c "http.extraheader=AUTHORIZATION: basic $credential" fetch --no-tags --depth=1 origin $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "Fetching exact workflow commit $env:GITHUB_SHA failed." }
+
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Checking out the fetched workflow commit failed.' }
+
+          $objectFormat = (git rev-parse --show-object-format).Trim()
+          if ($LASTEXITCODE -ne 0 -or $objectFormat -ne 'sha256') {
+            throw "Expected SHA-256 Git object format; detected '$objectFormat'."
+          }
+
+          $checkedOutCommit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $checkedOutCommit -ne $env:GITHUB_SHA) {
+            throw "Checked-out commit '$checkedOutCommit' does not match event commit '$env:GITHUB_SHA'."
+          }
+
+          Write-Host "Checked out exact SHA-256 commit: $checkedOutCommit" -ForegroundColor Green
 
       - name: Setup Python
         uses: actions/setup-python@v6
