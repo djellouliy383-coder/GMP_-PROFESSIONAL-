@@ -110,9 +110,14 @@ jobs:
           }
           else {
             # Otherwise, extract uploaded ZIP archives automatically.
-            $archives = Get-ChildItem -LiteralPath $workspace -Filter '*.zip' -File -Recurse |
-              Where-Object { $_.FullName -notmatch '[\\/](\.git|artifacts)[\\/]' } |
-              Sort-Object LastWriteTimeUtc -Descending
+            # Pin this workflow to the source archive audited for this build.
+            # Do not silently select a different or older ZIP from the repository.
+            $requiredArchiveName = 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_1.zip'
+            $archives = @(Get-ChildItem -LiteralPath $workspace -Filter $requiredArchiveName -File -Recurse |
+              Where-Object { $_.FullName -notmatch '[\\/](\.git|artifacts)[\\/]' })
+            if ($archives.Count -gt 1) {
+              throw "More than one copy of the required source archive was found: $requiredArchiveName"
+            }
 
             if (-not $archives) {
               throw 'No source ZIP was found. Upload the GMP source ZIP to the repository, then run this workflow.'
