@@ -104,7 +104,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            if ($prepareText -notmatch [regex]::Escape('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2')) { return $false }
+            if ($prepareText -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { return $false }
             return $true
           }
 
@@ -157,7 +157,7 @@ jobs:
             }
 
             if (-not $sourceRoot) {
-              throw 'ZIP files were found, but none contained the complete GMP_NextGen solution and required offline-runtime revision 2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2. Replace older ZIP archives with the latest audited archive.'
+              throw 'ZIP files were found, but none contained the complete GMP_NextGen solution and required offline-runtime revision 2026-12-03-crispembed-openai-embedding-smoke-v9.3. Replace older ZIP archives with the latest audited archive.'
             }
           }
 
@@ -165,6 +165,18 @@ jobs:
           Write-Host "Source origin: $sourceOrigin"
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
+
+      - name: Apply and verify CrispEmbed v0.17.21 embedding API patch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
+          $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { throw 'CrispEmbed patch revision marker was not applied.' }
+          if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
+          if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
+          Write-Host 'CrispEmbed source ZIP overlay and API invariants passed.' -ForegroundColor Green
 
       - name: Validate PowerShell script syntax
         shell: pwsh
@@ -199,7 +211,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-03-crispembed-openai-embedding-smoke-v9.3')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
@@ -207,6 +219,9 @@ jobs:
           if ($scriptText -notmatch '274299fdb785d87e8d907a24af76016cb1a8a1d8') { throw 'Immutable cstr E5 model revision is missing.' }
           if ($scriptText -notmatch '\$crispTag = ''v0.17.21''') { throw 'Pinned CrispEmbed v0.17.21 source tag is missing.' }
           if ($scriptText -notmatch 'crispembed-server.exe') { throw 'E5 runtime must use crispembed-server.exe, not standard llama-server.' }
+          if ($scriptText -notmatch '/health/ready') { throw 'CrispEmbed readiness probe must use /health/ready.' }
+          if ($scriptText -notmatch '/v1/embeddings') { throw 'CrispEmbed embedding smoke test endpoint is missing.' }
+          if ($scriptText -match '127\.0\.0\.1:18767/v1/models') { throw 'CrispEmbed embedding smoke test must not call unsupported /v1/models.' }
           if ($scriptText -notmatch 'expectedChatModelSha256 = ''da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4''') { throw 'Pinned Qwen3 low-memory model SHA-256 pre-load check is missing.' }
           if ($scriptText -notmatch 'Get-ChatStartupDiagnostics') { throw 'Local chat crash diagnostics are missing.' }
           if ($scriptText -notmatch 'local-chat.stderr.log') { throw 'Local chat stderr capture is missing.' }
