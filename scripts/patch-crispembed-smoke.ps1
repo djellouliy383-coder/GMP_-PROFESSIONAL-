@@ -91,18 +91,34 @@ if ($chatArgsText -match "(?i)'-fit'\s*,\s*'[^']*'") {
 } else {
     $chatArgsText = $chatArgsText.TrimEnd() + ", '-fit', 'off'"
 }
+# Keep the startup smoke test deterministic on CPU-only Windows runners:
+# one server slot avoids auto-parallel KV setup; load-mode none avoids mmap.
+if ($chatArgsText -match "(?i)'--parallel'\s*,\s*'[^']*'") {
+    $chatArgsText = [regex]::Replace($chatArgsText, "(?i)'--parallel'\s*,\s*'[^']*'", "'--parallel', '1'", 1)
+} elseif ($chatArgsText -match "(?i)'-np'\s*,\s*'[^']*'") {
+    $chatArgsText = [regex]::Replace($chatArgsText, "(?i)'-np'\s*,\s*'[^']*'", "'-np', '1'", 1)
+} else {
+    $chatArgsText = $chatArgsText.TrimEnd() + ", '--parallel', '1'"
+}
+if ($chatArgsText -match "(?i)'--load-mode'\s*,\s*'[^']*'") {
+    $chatArgsText = [regex]::Replace($chatArgsText, "(?i)'--load-mode'\s*,\s*'[^']*'", "'--load-mode', 'none'", 1)
+} else {
+    $chatArgsText = $chatArgsText.TrimEnd() + ", '--load-mode', 'none'"
+}
 $replacementLine = $chatArgsMatch.Groups['indent'].Value + '$chatArgs = @(' + $chatArgsText + ')' + $chatArgsMatch.Groups['tail'].Value
 $text = $text.Substring(0, $chatArgsMatch.Index) + $replacementLine + $text.Substring($chatArgsMatch.Index + $chatArgsMatch.Length)
 $chatArgsVerify = [regex]::Match($text, $chatArgsPattern)
 if (-not $chatArgsVerify.Success -or
     $chatArgsVerify.Groups['args'].Value -notmatch "(?i)'-lv'\s*,\s*'5'" -or
-    $chatArgsVerify.Groups['args'].Value -notmatch "(?i)'-fit'\s*,\s*'off'") {
-    throw 'Local-chat argument normalization failed: expected -lv 5 and -fit off in the actual Start-Process argument array.'
+    $chatArgsVerify.Groups['args'].Value -notmatch "(?i)'-fit'\s*,\s*'off'" -or
+    $chatArgsVerify.Groups['args'].Value -notmatch "(?i)'--parallel'\s*,\s*'1'" -or
+    $chatArgsVerify.Groups['args'].Value -notmatch "(?i)'--load-mode'\s*,\s*'none'") {
+    throw 'Local-chat argument normalization failed: expected -lv 5, -fit off, --parallel 1, and --load-mode none in the actual Start-Process argument array.'
 }
 $diagOld = '        "Server: $chatServerPath",'
 $diagNew = '        "Server: $chatServerPath",' + "`r`n" + '        "Server version: $($chatVersionOutput.Trim())",'
 if ($text.Contains($diagOld) -and -not $text.Contains('Server version: $($chatVersionOutput.Trim())')) { $text = $text.Replace($diagOld, $diagNew) }
-if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or $text -notmatch "(?i)'-lv'\s*,\s*'5'" -or $text -notmatch "(?i)'-fit'\s*,\s*'off'") { throw 'Local-chat memory-fit mitigation and verbose diagnostics patch verification failed.' }
+if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or $text -notmatch "(?i)'-lv'\s*,\s*'5'" -or $text -notmatch "(?i)'-fit'\s*,\s*'off'" -or $text -notmatch "(?i)'--parallel'\s*,\s*'1'" -or $text -notmatch "(?i)'--load-mode'\s*,\s*'none'") { throw 'Local-chat CPU startup mitigation and verbose diagnostics patch verification failed.' }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 # Keep the regenerated source archive self-contained and aligned with the live workflow.
