@@ -212,7 +212,7 @@ jobs:
           Write-Host 'Source ZIP overlay, CrispEmbed API, and Qwen verbose-diagnostics invariants passed.' -ForegroundColor Green
 
       - name: Package patched v9.5 source archive
-        if: always() && steps.source.outputs.source_root != ''
+        if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -227,7 +227,7 @@ jobs:
           Write-Host "SHA-256: $hash"
 
       - name: Upload patched v9.5 source archive
-        if: always() && steps.source.outputs.source_root != ''
+        if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
           name: GMP-NextGen-Source-v9.5
