@@ -105,7 +105,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5')
+            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6')
             if (-not ($patchableRevisions | Where-Object { $prepareText.Contains($_) })) { return $false }
             return $true
           }
@@ -206,10 +206,11 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-qwen-wer-crash-diagnostics-v9.6')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           if ($patchedScript -notmatch [regex]::Escape("'--parallel', '1'") -or $patchedScript -notmatch [regex]::Escape("'--load-mode', 'none'")) { throw 'Qwen CPU smoke startup flags are incomplete.' }
+          if ($patchedScript -notmatch 'GMP_WER_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_WER_EVENT_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'Get-WinEvent') { throw 'Windows WER crash-diagnostics patch is incomplete.' }
           $patchedTests = Get-Content -LiteralPath (Join-Path $sourceRoot 'tests_build_pipeline.py') -Raw
           $expectedChatFlagAssertion = 'self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)'
           $expectedEmbeddingFlagAssertion = 'self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)'
@@ -275,7 +276,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-03-qwen-wer-crash-diagnostics-v9.6')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
@@ -293,6 +294,7 @@ jobs:
           if ($scriptText -notmatch "'-fit', 'off'") { throw 'Local chat automatic memory fitting must be disabled for the CPU-only Windows smoke test.' }
           if ($scriptText -notmatch "'--parallel', '1'") { throw 'Local chat smoke test must use one deterministic server slot.' }
           if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must use non-mmap model loading.' }
+          if ($scriptText -notmatch 'GMP_WER_DIAGNOSTICS_V1' -or $scriptText -notmatch 'GMP_WER_EVENT_DIAGNOSTICS_V1' -or $scriptText -notmatch 'Get-WinEvent') { throw 'Local chat Windows crash-diagnostics hooks are missing.' }
           if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must avoid memory-mapped model loading on Windows.' }
           if (-not $scriptText.Contains('Server version: $($chatVersionOutput.Trim())')) { throw 'Local chat diagnostics must include the exact server version.' }
           if ($scriptText -notmatch "crispembed-server") { throw 'CrispEmbed server build target is missing.' }
@@ -421,6 +423,9 @@ jobs:
           name: GMP-NextGen-runtime-smoke-diagnostics
           path: |
             ${{ runner.temp }}/gmp-offline-runtime/*.log
+            ${{ runner.temp }}/gmp-offline-runtime/local-chat-crash-events.txt
+            ${{ runner.temp }}/gmp-offline-runtime/local-chat-wer-setup.log
+            ${{ runner.temp }}/gmp-offline-runtime/wer-dumps/*.dmp
             ${{ steps.source.outputs.source_root }}/runtime/embedding/*.log
           if-no-files-found: warn
           retention-days: 7
