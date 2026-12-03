@@ -71,21 +71,38 @@ if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings
 # server. The Windows build crashed inside common_params_fit_impl while
 # querying device memory; upstream diagnostics explicitly recommend -fit off.
 # Keep verbose logs enabled to confirm the model-loading stage.
-# Normalize the argument tokens independently of their surrounding line layout.
-# The previous implementation matched the entire argument-list suffix and could
-# fail when the ZIP used a different but equivalent ordering/formatting.
-if (-not $text.Contains("'-lv', '5'")) {
-    throw 'Could not locate the local-chat verbosity argument in the source ZIP.'
+# Normalize the local-chat argument array by editing its actual declaration.
+# The v9.2 source ZIP does not contain -lv or -fit yet; add both instead of
+# requiring tokens that are not present in the input archive.
+$chatArgsPattern = '(?m)^(?<indent>[ \t]*)\$chatArgs[ \t]*=[ \t]*@\((?<args>[^\r\n]*)\)(?<tail>[ \t]*)$'
+$chatArgsMatches = [regex]::Matches($text, $chatArgsPattern)
+if ($chatArgsMatches.Count -ne 1) {
+    throw "Expected exactly one single-line local-chat $chatArgs array declaration; found $($chatArgsMatches.Count)."
 }
-if ($text -match "'-fit'\s*,\s*'[^']+'") {
-    $text = [regex]::Replace($text, "'-fit'\s*,\s*'[^']+'", "'-fit', 'off'", 1)
+$chatArgsMatch = $chatArgsMatches[0]
+$chatArgsText = $chatArgsMatch.Groups['args'].Value
+if ($chatArgsText -match "(?i)'-lv'\s*,\s*'[^']*'") {
+    $chatArgsText = [regex]::Replace($chatArgsText, "(?i)'-lv'\s*,\s*'[^']*'", "'-lv', '5'", 1)
 } else {
-    $text = $text.Replace("'-lv', '5'", "'-lv', '5', '-fit', 'off'")
+    $chatArgsText = $chatArgsText.TrimEnd() + ", '-lv', '5'"
+}
+if ($chatArgsText -match "(?i)'-fit'\s*,\s*'[^']*'") {
+    $chatArgsText = [regex]::Replace($chatArgsText, "(?i)'-fit'\s*,\s*'[^']*'", "'-fit', 'off'", 1)
+} else {
+    $chatArgsText = $chatArgsText.TrimEnd() + ", '-fit', 'off'"
+}
+$replacementLine = $chatArgsMatch.Groups['indent'].Value + '$chatArgs = @(' + $chatArgsText + ')' + $chatArgsMatch.Groups['tail'].Value
+$text = $text.Substring(0, $chatArgsMatch.Index) + $replacementLine + $text.Substring($chatArgsMatch.Index + $chatArgsMatch.Length)
+$chatArgsVerify = [regex]::Match($text, $chatArgsPattern)
+if (-not $chatArgsVerify.Success -or
+    $chatArgsVerify.Groups['args'].Value -notmatch "(?i)'-lv'\s*,\s*'5'" -or
+    $chatArgsVerify.Groups['args'].Value -notmatch "(?i)'-fit'\s*,\s*'off'") {
+    throw 'Local-chat argument normalization failed: expected -lv 5 and -fit off in the actual Start-Process argument array.'
 }
 $diagOld = '        "Server: $chatServerPath",'
 $diagNew = '        "Server: $chatServerPath",' + "`r`n" + '        "Server version: $($chatVersionOutput.Trim())",'
 if ($text.Contains($diagOld) -and -not $text.Contains('Server version: $($chatVersionOutput.Trim())')) { $text = $text.Replace($diagOld, $diagNew) }
-if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or -not $text.Contains("'-lv', '5'") -or -not $text.Contains("'-fit', 'off'")) { throw 'Local-chat memory-fit mitigation and verbose diagnostics patch verification failed.' }
+if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or $text -notmatch "(?i)'-lv'\s*,\s*'5'" -or $text -notmatch "(?i)'-fit'\s*,\s*'off'") { throw 'Local-chat memory-fit mitigation and verbose diagnostics patch verification failed.' }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 # Keep the regenerated source archive self-contained and aligned with the live workflow.
