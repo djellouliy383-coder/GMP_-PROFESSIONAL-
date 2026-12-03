@@ -212,8 +212,26 @@ if ($testText.Contains($oldTestAssertion)) {
     Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
 }
 $testText = Get-Content -LiteralPath $testPath -Raw
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion)) {
-    throw 'Build-pipeline regression test does not distinguish Qwen chat flags from E5 embedding flags.'
+$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
+$werTestAssertions = @'
+        self.assertIn("Get-ChatStartupDiagnostics", workflow)
+        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
+        self.assertIn("Get-WinEvent", prepare)
+        self.assertIn("DumpType", prepare)
+        self.assertIn("local-chat-crash-events.txt", prepare)
+        self.assertIn("wer-dumps/*.dmp", workflow)
+        self.assertIn("local-chat-crash-events.txt", workflow)
+        self.assertIn("2026-12-03-qwen-wer-crash-diagnostics-v9.6", workflow)
+'@
+if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
+    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
 }
 
 # Keep the regenerated source archive self-contained and aligned with the live workflow.
