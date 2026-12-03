@@ -6,8 +6,9 @@ if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) { throw "Offline r
 $text = Get-Content -LiteralPath $scriptPath -Raw
 $oldRevision = '2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2'
 $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
+$intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $newRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($newRevision)
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
 $needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
@@ -63,17 +64,24 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
 # server. The Windows build crashed inside common_params_fit_impl while
 # querying device memory; upstream diagnostics explicitly recommend -fit off.
 # Keep verbose logs enabled to confirm the model-loading stage.
-$chatArgsOld = "'--n-gpu-layers', '0', '--threads', '4', '-lv', '5', '-fit', 'off')"
-$chatArgsNew = "'--n-gpu-layers', '0', '--threads', '4', '-lv', '5')"
-if ($text.Contains($chatArgsOld)) { $text = $text.Replace($chatArgsOld, $chatArgsNew) }
-elseif (-not $text.Contains($chatArgsNew)) { throw 'Could not locate the exact local-chat argument list for verbose diagnostics.' }
+# Normalize the argument tokens independently of their surrounding line layout.
+# The previous implementation matched the entire argument-list suffix and could
+# fail when the ZIP used a different but equivalent ordering/formatting.
+if (-not $text.Contains("'-lv', '5'")) {
+    throw 'Could not locate the local-chat verbosity argument in the source ZIP.'
+}
+if ($text -match "'-fit'\s*,\s*'[^']+'") {
+    $text = [regex]::Replace($text, "'-fit'\s*,\s*'[^']+'", "'-fit', 'off'", 1)
+} else {
+    $text = $text.Replace("'-lv', '5'", "'-lv', '5', '-fit', 'off'")
+}
 $diagOld = '        "Server: $chatServerPath",'
 $diagNew = '        "Server: $chatServerPath",' + "`r`n" + '        "Server version: $($chatVersionOutput.Trim())",'
 if ($text.Contains($diagOld) -and -not $text.Contains('Server version: $($chatVersionOutput.Trim())')) { $text = $text.Replace($diagOld, $diagNew) }
@@ -95,4 +103,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API and llama-server startup diagnostics patch v9.4; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API and llama-server startup diagnostics patch v9.5; synchronized embedded workflow.' -ForegroundColor Green
