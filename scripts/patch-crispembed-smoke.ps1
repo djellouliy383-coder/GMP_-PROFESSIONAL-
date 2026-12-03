@@ -61,4 +61,20 @@ $text = $text.Replace($oldRevision, $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
-Write-Host 'Applied CrispEmbed embedding API smoke-test patch v9.3.' -ForegroundColor Green
+
+# Keep the regenerated source archive self-contained and aligned with the live workflow.
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
+$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
+if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
+    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
+    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
+    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
+} else {
+    throw "Live workflow file is missing: $workflowSource"
+}
+$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
+if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
+    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
+}
+Write-Host 'Applied CrispEmbed embedding API smoke-test patch v9.3 and synchronized embedded workflow.' -ForegroundColor Green
