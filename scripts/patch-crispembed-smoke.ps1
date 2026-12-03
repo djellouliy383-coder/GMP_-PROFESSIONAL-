@@ -7,8 +7,9 @@ $text = Get-Content -LiteralPath $scriptPath -Raw
 $oldRevision = '2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2'
 $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
-$newRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($newRevision)
+$previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
+$newRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
 $needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
@@ -64,7 +65,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -119,6 +120,72 @@ $diagOld = '        "Server: $chatServerPath",'
 $diagNew = '        "Server: $chatServerPath",' + "`r`n" + '        "Server version: $($chatVersionOutput.Trim())",'
 if ($text.Contains($diagOld) -and -not $text.Contains('Server version: $($chatVersionOutput.Trim())')) { $text = $text.Replace($diagOld, $diagNew) }
 if (-not $text.Contains('Server version: $($chatVersionOutput.Trim())') -or $text -notmatch "(?i)'-lv'\s*,\s*'5'" -or $text -notmatch "(?i)'-fit'\s*,\s*'off'" -or $text -notmatch "(?i)'--parallel'\s*,\s*'1'" -or $text -notmatch "(?i)'--load-mode'\s*,\s*'none'") { throw 'Local-chat CPU startup mitigation and verbose diagnostics patch verification failed.' }
+
+# GMP_WER_DIAGNOSTICS_V1: capture a Windows Error Reporting minidump and fault metadata.
+if (-not $text.Contains('# GMP_WER_DIAGNOSTICS_V1')) {
+    $werSetupBlock = @'
+# GMP_WER_DIAGNOSTICS_V1
+$chatWerDumpDirectory = Join-Path $WorkDirectory 'wer-dumps'
+New-Item -ItemType Directory -Force -Path $chatWerDumpDirectory | Out-Null
+$chatWerSetupLog = Join-Path $WorkDirectory 'local-chat-wer-setup.log'
+try {
+    $werRegistryPath = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\llama-server.exe'
+    New-Item -Path $werRegistryPath -Force | Out-Null
+    New-ItemProperty -Path $werRegistryPath -Name DumpFolder -Value $chatWerDumpDirectory -PropertyType ExpandString -Force | Out-Null
+    New-ItemProperty -Path $werRegistryPath -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $werRegistryPath -Name DumpCount -Value 2 -PropertyType DWord -Force | Out-Null
+    'WER per-process minidump capture configured.' | Set-Content -LiteralPath $chatWerSetupLog -Encoding UTF8
+} catch {
+    "WER minidump configuration failed: $($_.Exception.Message)" | Set-Content -LiteralPath $chatWerSetupLog -Encoding UTF8
+    Write-Warning "Could not configure WER LocalDumps: $($_.Exception.Message)"
+}
+'@
+    $chatServerAnchor = '$chatServer = $null'
+    $chatServerAnchorIndex = $text.IndexOf($chatServerAnchor)
+    if ($chatServerAnchorIndex -lt 0) { throw 'Could not locate local chat server initialization for WER setup.' }
+    $text = $text.Substring(0, $chatServerAnchorIndex) + $werSetupBlock + "`r`n" + $text.Substring($chatServerAnchorIndex)
+}
+
+# GMP_WER_EVENT_DIAGNOSTICS_V1: collect Event IDs 1000/1001 after native failure.
+if (-not $text.Contains('# GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    $diagnosticsReturn = '    return ($diagnosticParts -join "`n")'
+    $eventDiagnostics = @'
+    # GMP_WER_EVENT_DIAGNOSTICS_V1
+    $crashEvents = @()
+    try {
+        $crashEvents = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = @(1000, 1001); StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'llama-server\.exe' } |
+            Select-Object -First 6)
+    } catch { }
+    if ($crashEvents.Count -gt 0) {
+        $eventLines = foreach ($eventRecord in $crashEvents) {
+            "Event ID: $($eventRecord.Id) Time: $($eventRecord.TimeCreated.ToString('o'))"
+            $eventRecord.Message
+            '---'
+        }
+        $eventText = $eventLines -join "`n"
+        $diagnosticParts += '--- Windows crash event details ---'
+        $diagnosticParts += $eventText
+        $eventText | Set-Content -LiteralPath (Join-Path $WorkDirectory 'local-chat-crash-events.txt') -Encoding UTF8
+    } else {
+        $diagnosticParts += 'No matching Windows Application Error / WER event was found in the last 10 minutes.'
+    }
+    if (Test-Path -LiteralPath $chatWerDumpDirectory -PathType Container) {
+        $dumpFiles = @(Get-ChildItem -LiteralPath $chatWerDumpDirectory -Filter '*.dmp' -File -ErrorAction SilentlyContinue)
+        foreach ($dumpFile in $dumpFiles) {
+            $diagnosticParts += "WER minidump: $($dumpFile.FullName) ($($dumpFile.Length) bytes)"
+        }
+    }
+    if (Test-Path -LiteralPath $chatWerSetupLog -PathType Leaf) {
+        $diagnosticParts += (Get-Content -LiteralPath $chatWerSetupLog -Raw)
+    }
+'@
+    if (-not $text.Contains($diagnosticsReturn)) { throw 'Could not locate local chat diagnostics return point for WER event details.' }
+    $text = $text.Replace($diagnosticsReturn, $eventDiagnostics + "`r`n" + $diagnosticsReturn)
+}
+if (-not $text.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $text.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    throw 'Windows crash-diagnostics patch was not applied completely.'
+}
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 # Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
