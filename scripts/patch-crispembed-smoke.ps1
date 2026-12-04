@@ -571,7 +571,7 @@ $crtVerifyLines = @(
 '    # GMP_QWEN_CRT_RUNTIME_VERIFY_V11',
 '    # Verify CMake selected one shared dynamic CRT across the complete native build.',
 '    $cmakeCacheText = Get-Content -LiteralPath (Join-Path $llamaBuild ''CMakeCache.txt'') -Raw',
-'    if ($cmakeCacheText -notmatch ''(?m)^CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL) {',
+'    if ($cmakeCacheText -notmatch ''(?m)^CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL$'' {',
 '        throw ''llama.cpp CMake cache is not configured for MultiThreadedDLL (/MD).''',
 '    }',
 '    $compileCommandsPath = Join-Path $llamaBuild ''compile_commands.json''',
@@ -911,7 +911,8 @@ if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
         '        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)',
         '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL", prepare)',
         '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
-        
+        '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
+        '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
         '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL", prepare)',
         '        self.assertIn("compile_commands.json", prepare)',
         '        self.assertIn("dynamiccrt-ui-off-v4", prepare)'
