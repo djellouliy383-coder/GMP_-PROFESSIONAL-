@@ -66,7 +66,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -477,7 +477,7 @@ $launchTestAssertions = @'
         self.assertIn("$chatProcDumpWatcher", prepare)
 '@
 $testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
 if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
     $procdumpTestAssertions = @'
@@ -567,6 +567,7 @@ $text = $text.Replace('msvc-x64-cpu-release-pdb-server-staticcrt-ui-off-v3', 'ms
 $cmakeBuildAnchor = "    Invoke-Native 'cmake' @('--build', `$llamaBuild, '--config', 'Release', '--target', 'llama-server', '--parallel', '1', '--verbose')"
 if (-not $text.Contains($cmakeBuildAnchor)) { throw 'Could not locate llama.cpp build command for dynamic-CRT verification.' }
 $crtVerifyLines = @(
+'    # GMP_QWEN_CRT_RUNTIME_VERIFY_V11',
 '    # Verify CMake selected one shared dynamic CRT across the complete native build.',
 '    $cmakeCacheText = Get-Content -LiteralPath (Join-Path $llamaBuild ''CMakeCache.txt'') -Raw',
 '    if ($cmakeCacheText -notmatch ''(?m)^CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL$'') {',
@@ -581,7 +582,9 @@ $crtVerifyLines = @(
 '    Write-Host ''Verified uniform MSVC dynamic CRT (/MD) across llama.cpp compilation units.'' -ForegroundColor Green'
 )
 $crtVerify = $crtVerifyLines -join [Environment]::NewLine
-$text = $text.Replace($cmakeBuildAnchor, $crtVerify + [Environment]::NewLine + $cmakeBuildAnchor)
+if (-not $text.Contains('# GMP_QWEN_CRT_RUNTIME_VERIFY_V11')) {
+    $text = $text.Replace($cmakeBuildAnchor, $crtVerify + [Environment]::NewLine + $cmakeBuildAnchor)
+}
 if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL') -or -not $text.Contains('dynamiccrt-ui-off-v4')) {
     throw 'Shared-CRT patch did not update the embedded runtime script and cache signature.'
 }
@@ -683,7 +686,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API and llama-server ProcDump debugger-launch patch v9.9; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -757,7 +760,7 @@ $launchTestAssertions = @'
         self.assertIn("$chatProcDumpWatcher", prepare)
 '@
 $testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
 if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
     $procdumpTestAssertions = @'
@@ -941,4 +944,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API and llama-server ProcDump debugger-launch patch v9.9; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
