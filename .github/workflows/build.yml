@@ -211,12 +211,12 @@ jobs:
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           if ($patchedScript -notmatch [regex]::Escape("'--parallel', '1'") -or $patchedScript -notmatch [regex]::Escape("'--load-mode', 'none'")) { throw 'Qwen CPU smoke startup flags are incomplete.' }
           if ($patchedScript -notmatch 'GMP_WER_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_WER_EVENT_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'Get-WinEvent') { throw 'Windows WER crash-diagnostics patch is incomplete.' }
-          if ($patchedScript -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedScript -notmatch 'GMP_PROCDUMP_REPORT_V1' -or $patchedScript -notmatch 'Get-AuthenticodeSignature') { throw 'Verified ProcDump native-crash capture patch is incomplete.' }
+          if ($patchedScript -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedScript -notmatch "'-x'" -or $patchedScript -notmatch 'GMP_PROCDUMP_REPORT_V1' -or $patchedScript -notmatch 'Get-AuthenticodeSignature') { throw 'Verified ProcDump native-crash capture patch is incomplete.' }
           $patchedTests = Get-Content -LiteralPath (Join-Path $sourceRoot 'tests_build_pipeline.py') -Raw
           $expectedChatFlagAssertion = 'self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)'
           $expectedEmbeddingFlagAssertion = 'self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)'
           if (-not $patchedTests.Contains($expectedChatFlagAssertion) -or -not $patchedTests.Contains($expectedEmbeddingFlagAssertion)) { throw 'Source ZIP regression test was not synchronized with Qwen/E5 argument separation.' }
-          if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch '2026-12-04-qwen-procdump-launch-under-debugger-v9.9') { throw 'Source ZIP regression tests do not verify v9.9 ProcDump debugger-launch capture.' }
+          if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch '2026-12-04-qwen-procdump-launch-under-debugger-v9.9') { throw 'Source ZIP regression tests do not verify v9.9 ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
       - name: Package patched v9.9 source archive
