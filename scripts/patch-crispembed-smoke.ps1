@@ -10,9 +10,9 @@ $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
 $newRevision = '2026-12-04-qwen-shared-crt-file-handle-fix-v11.1'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-fastfail-dump-symbols-v10.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains($newRevision)
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-fastfail-dump-symbols-v10.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-fastfail-dump-symbols-v10.0') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-fastfail-dump-symbols-v10.0') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
@@ -66,7 +66,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1', $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -564,7 +564,7 @@ if ($text.Contains($staticCrtToken)) {
 $text = $text.Replace("'-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_FLAGS_RELEASE=/O2 /Zi'",
     "'-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DCMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD'")
 $text = $text.Replace("'-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Zi'", "'-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD'")
-$text = $text.Replace('msvc-x64-cpu-release-pdb-server-staticcrt-ui-off-v3', 'msvc-x64-cpu-release-pdb-server-dynamiccrt-ui-off-v4')
+$text = $text.Replace('msvc-x64-cpu-release-pdb-server-staticcrt-ui-off-v3', 'msvc-x64-cpu-release-pdb-server-dynamiccrt-ui-off-v5')
 $cmakeBuildAnchor = "    Invoke-Native 'cmake' @('--build', `$llamaBuild, '--config', 'Release', '--target', 'llama-server', '--parallel', '1', '--verbose')"
 if (-not $text.Contains($cmakeBuildAnchor)) { throw 'Could not locate llama.cpp build command for dynamic-CRT verification.' }
 $crtVerifyLines = @(
@@ -586,7 +586,7 @@ $crtVerify = $crtVerifyLines -join [Environment]::NewLine
 if (-not $text.Contains('# GMP_QWEN_CRT_RUNTIME_VERIFY_V11')) {
     $text = $text.Replace($cmakeBuildAnchor, $crtVerify + [Environment]::NewLine + $cmakeBuildAnchor)
 }
-if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL') -or -not $text.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('dynamiccrt-ui-off-v4')) {
+if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL') -or -not $text.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('dynamiccrt-ui-off-v5')) {
     throw 'Shared-CRT patch did not update the embedded runtime script and cache signature.'
 }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
@@ -687,7 +687,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -817,7 +817,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -913,9 +913,9 @@ if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
         '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
         '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
         '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL", prepare)',
+        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
         '        self.assertIn("compile_commands.json", prepare)',
-        '        self.assertIn("dynamiccrt-ui-off-v4", prepare)'
+        '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
     )
     $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
     if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
@@ -946,7 +946,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 # Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
 # The E5 embedding server must remain free of llama.cpp chat-server options.
@@ -1044,7 +1044,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -1174,7 +1174,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -1266,13 +1266,13 @@ if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
 if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
     $crtRegressionAssertions = @(
         '        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)',
-        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL", prepare)',
+        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
         '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
         '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
         '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL", prepare)',
+        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
         '        self.assertIn("compile_commands.json", prepare)',
-        '        self.assertIn("dynamiccrt-ui-off-v4", prepare)'
+        '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
     )
     $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
     if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
@@ -1303,7 +1303,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 ') {',
 '        throw ''llama.cpp CMake cache is not configured for MultiThreadedDLL (/MD).''',
 '    }',
@@ -1319,7 +1319,7 @@ $crtVerify = $crtVerifyLines -join [Environment]::NewLine
 if (-not $text.Contains('# GMP_QWEN_CRT_RUNTIME_VERIFY_V11')) {
     $text = $text.Replace($cmakeBuildAnchor, $crtVerify + [Environment]::NewLine + $cmakeBuildAnchor)
 }
-if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL') -or -not $text.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('dynamiccrt-ui-off-v4')) {
+if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL') -or -not $text.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('dynamiccrt-ui-off-v5')) {
     throw 'Shared-CRT patch did not update the embedded runtime script and cache signature.'
 }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
@@ -1420,7 +1420,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -1550,7 +1550,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -1642,13 +1642,13 @@ if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
 if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
     $crtRegressionAssertions = @(
         '        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)',
-        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL", prepare)',
+        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
         '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
         '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
         '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL", prepare)',
+        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
         '        self.assertIn("compile_commands.json", prepare)',
-        '        self.assertIn("dynamiccrt-ui-off-v4", prepare)'
+        '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
     )
     $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
     if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
@@ -1679,7 +1679,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 # Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
 # The E5 embedding server must remain free of llama.cpp chat-server options.
@@ -1777,7 +1777,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -1907,7 +1907,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -1999,13 +1999,13 @@ if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
 if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
     $crtRegressionAssertions = @(
         '        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)',
-        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL", prepare)',
+        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
         '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
         '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
         '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL", prepare)',
+        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
         '        self.assertIn("compile_commands.json", prepare)',
-        '        self.assertIn("dynamiccrt-ui-off-v4", prepare)'
+        '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
     )
     $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
     if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
@@ -2036,4 +2036,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
