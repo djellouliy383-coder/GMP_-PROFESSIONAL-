@@ -403,7 +403,21 @@ function Get-ChatDumpSummary {
 if ($text -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $text -notmatch 'FAST_FAIL_INVALID_ARG' -or $text -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $text -notmatch 'llamaPdbFiles') {
     throw 'v10.0 native crash dump decoding / private-symbol generation patch verification failed.'
 }
-$exitCheckPattern = '(?m)^            throw "Local chat server exited during startup \(exit=.*
+$exitCheckPattern = '(?m)^            throw "Local chat server exited during startup \(exit=.*$'
+$exitCheckNew = @(
+    '            $chatServer.WaitForExit(0) | Out-Null',
+    '            $chatServer.Refresh()',
+    '            $chatExitText = ''unavailable from process wrapper''',
+    '            try {',
+    '                $chatExitCandidate = $chatServer.ExitCode',
+    '                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }',
+    '            } catch { }',
+    '            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))'
+) -join [Environment]::NewLine
+if ($text -match $exitCheckPattern) {
+    $exitEvaluator = [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew }
+    $text = [regex]::Replace($text, $exitCheckPattern, $exitEvaluator, 1)
+}
 
 # Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
 # The E5 embedding server must remain free of llama.cpp chat-server options.
