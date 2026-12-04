@@ -191,9 +191,9 @@ if (-not $text.Contains('GMP_PROCDUMP_WATCHER_START_V1')) {
 # GMP_PROCDUMP_WATCHER_START_V1
 if ($chatProcDumpExe -and (Test-Path -LiteralPath $chatProcDumpExe -PathType Leaf)) {
     try {
-        $procDumpArgs = @('-accepteula', '-ma', '-e', '-n', '1', '-w', 'llama-server.exe', $chatWerDumpDirectory)
+        $procDumpArgs = @('-accepteula', '-ma', '-e', '1', '-f', 'C0000409', '-n', '1', '-w', 'llama-server', $chatWerDumpDirectory)
         $chatProcDumpWatcher = Start-Process -FilePath $chatProcDumpExe -ArgumentList $procDumpArgs -WorkingDirectory $chatProcDumpDirectory -PassThru -WindowStyle Hidden -RedirectStandardOutput $chatProcDumpStdout -RedirectStandardError $chatProcDumpStderr
-        Write-Host "ProcDump watcher started (PID=$($chatProcDumpWatcher.Id)); waiting for llama-server.exe unhandled exception." -ForegroundColor Cyan
+        Write-Host "ProcDump watcher started (PID=$($chatProcDumpWatcher.Id)); waiting for llama-server fast-fail exception 0xC0000409." -ForegroundColor Cyan
     } catch {
         "ProcDump watcher start failed: $($_.Exception.Message)" | Add-Content -LiteralPath $chatProcDumpSetupLog -Encoding UTF8
         Write-Warning "Could not start ProcDump watcher: $($_.Exception.Message)"
@@ -303,6 +303,8 @@ $werTestAssertions = @'
         self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
         self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
         self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
+        self.assertIn("'-w', 'llama-server'", prepare)
         self.assertIn("Get-AuthenticodeSignature", prepare)
         self.assertIn("Get-WinEvent", prepare)
         self.assertIn("DumpType", prepare)
@@ -331,7 +333,7 @@ if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
     $testText = Get-Content -LiteralPath $testPath -Raw
 }
-if (-not $testText.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or -not $testText.Contains('GMP_PROCDUMP_WATCHER_START_V1')) {
+if (-not $testText.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or -not $testText.Contains('GMP_PROCDUMP_WATCHER_START_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-w', 'llama-server'")) {
     throw 'Source ZIP regression tests were not advanced to v9.7 ProcDump capture.'
 }
 if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
