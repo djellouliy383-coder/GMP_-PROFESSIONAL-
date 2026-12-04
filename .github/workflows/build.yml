@@ -308,6 +308,8 @@ jobs:
           if ($scriptText -notmatch "reset', '--hard', 'HEAD") { throw 'Bootstrap must reset cached tracked source edits before checkout.' }
           if ($scriptText -notmatch "checkout', '--force', '--detach', 'FETCH_HEAD") { throw 'Bootstrap must force-detach checkout of the fetched pinned commit.' }
           if ($scriptText -notmatch 'gmp-build-signature') { throw 'Build cache provenance signature is missing.' }
+          $workflowText = Get-Content -LiteralPath (Join-Path $sourceRoot '.github/workflows/build.yml') -Raw
+          if ($workflowText -notmatch 'GMP_QWEN_LLVM_SYMBOLIZER_FALLBACK_V1') { throw 'Native Qwen crash diagnostics must include the LLVM PDB symbolizer fallback.' }
           Write-Host 'Offline llama + CrispEmbed bootstrap revision and checkout/cache invariants passed.' -ForegroundColor Green
 
       - name: Run source and migration tests before downloading large runtimes
@@ -454,6 +456,85 @@ jobs:
             Write-Host "WinDbg analysis exit code: $LASTEXITCODE"
           } elseif ($dump) {
             'cdb.exe was not present on this hosted runner; minidump exception metadata is included in the runtime diagnostics log.' | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime/local-chat-cdb-analysis.txt') -Encoding UTF8
+          }
+          if ($dump -and -not $cdb) {
+            # GMP_QWEN_LLVM_SYMBOLIZER_FALLBACK_V1
+            $analysisLog = Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime/local-chat-cdb-analysis.txt'
+            $symbolizerCandidates = @(
+              (Join-Path $env:ProgramFiles 'LLVM/bin/llvm-symbolizer.exe'),
+              (Join-Path $env:ProgramFiles 'Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/llvm-symbolizer.exe'),
+              (Join-Path \${env:ProgramFiles(x86)} 'Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/llvm-symbolizer.exe')
+            )
+            $symbolizer = $symbolizerCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            if ($symbolizer) {
+              $fs = $null
+              $br = $null
+              try {
+                $fs = [IO.File]::OpenRead($dump.FullName)
+                $br = [IO.BinaryReader]::new($fs)
+                if ($br.ReadUInt32() -ne 0x504D444D) { throw 'Invalid minidump signature.' }
+                $fs.Position = 8
+                $streamCount = $br.ReadUInt32()
+                $directoryRva = $br.ReadUInt32()
+                $exceptionRva = [long]0
+                $moduleRva = [long]0
+                for ($i = 0; $i -lt $streamCount; $i++) {
+                  $fs.Position = $directoryRva + ($i * 12)
+                  $type = $br.ReadUInt32()
+                  [void]$br.ReadUInt32()
+                  $rva = $br.ReadUInt32()
+                  if ($type -eq 6) { $exceptionRva = $rva }
+                  if ($type -eq 4) { $moduleRva = $rva }
+                }
+                if ($exceptionRva -le 0 -or $moduleRva -le 0) { throw 'Minidump is missing exception or module stream.' }
+                $fs.Position = $exceptionRva + 8
+                $exceptionCode = $br.ReadUInt32()
+                [void]$br.ReadUInt32()
+                [void]$br.ReadUInt64()
+                $faultAddress = $br.ReadUInt64()
+                $parameterCount = $br.ReadUInt32()
+                [void]$br.ReadUInt32()
+                $parameter0 = if ($parameterCount -gt 0) { $br.ReadUInt64() } else { [UInt64]0 }
+                $fs.Position = $moduleRva
+                $moduleCount = $br.ReadUInt32()
+                $faultModule = $null
+                $faultOffset = [UInt64]0
+                for ($i = 0; $i -lt $moduleCount; $i++) {
+                  $entry = $moduleRva + 4 + ($i * 108)
+                  $fs.Position = $entry
+                  $moduleBase = $br.ReadUInt64()
+                  $moduleSize = $br.ReadUInt32()
+                  $fs.Position = $entry + 20
+                  $nameRva = $br.ReadUInt32()
+                  if ($faultAddress -ge $moduleBase -and $faultAddress -lt ($moduleBase + $moduleSize)) {
+                    $fs.Position = $nameRva
+                    $nameBytes = $br.ReadUInt32()
+                    $faultModule = [Text.Encoding]::Unicode.GetString($br.ReadBytes([int]$nameBytes))
+                    $faultOffset = $faultAddress - $moduleBase
+                    break
+                  }
+                }
+                if (-not $faultModule) { throw ('Could not map fault address 0x{0:X} to a loaded module.' -f $faultAddress) }
+                $moduleLeaf = Split-Path -Path $faultModule -Leaf
+                $moduleCopy = Join-Path $diagnosticRoot $moduleLeaf
+                $pdbLeaf = [IO.Path]::GetFileNameWithoutExtension($moduleLeaf) + '.pdb'
+                $pdb = Get-ChildItem -LiteralPath (Join-Path $diagnosticRoot 'symbols') -Filter $pdbLeaf -File -ErrorAction SilentlyContinue | Select-Object -First 1
+                ('Exception=0x{0:X8}; Parameter0={1}; Module={2}; Offset=0x{3:X}' -f $exceptionCode,$parameter0,$faultModule,$faultOffset) | Set-Content -LiteralPath $analysisLog -Encoding UTF8
+                if ($pdb -and (Test-Path -LiteralPath $moduleCopy -PathType Leaf)) {
+                  ([Environment]::NewLine + '--- LLVM PDB symbolization ---') | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+                  & $symbolizer "--obj=$moduleCopy" "--pdb=$($pdb.FullName)" '--verbose' ('0x{0:X}' -f $faultOffset) 2>&1 | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+                  "llvm-symbolizer exit code: $LASTEXITCODE" | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+                } else {
+                  "Matching private PDB or module image missing: $pdbLeaf / $moduleLeaf" | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+                }
+              } catch {
+                "LLVM symbolization fallback failed: $($_.Exception.Message)" | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+              } finally {
+                if ($br) { $br.Dispose() } elseif ($fs) { $fs.Dispose() }
+              }
+            } else {
+              'Neither cdb.exe nor llvm-symbolizer.exe was present; the minidump, private PDBs and module images are preserved for offline analysis.' | Set-Content -LiteralPath $analysisLog -Encoding UTF8
+            }
           }
       - name: Upload offline-runtime smoke diagnostics on failure
         if: failure()
