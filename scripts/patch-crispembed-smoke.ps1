@@ -533,8 +533,8 @@ if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
 $smartServicePath = Join-Path $SourceRoot 'GMP.Data/Services/SmartSpecificationService.cs'
 if (-not (Test-Path -LiteralPath $smartServicePath -PathType Leaf)) { throw "Smart specification service is missing: $smartServicePath" }
 $smartServiceText = Get-Content -LiteralPath $smartServicePath -Raw
-$smartUserOld = '$user = $"نوع الصفقة: {dealType}\nالإجراء: {procedureType}\nعنوان المادة: {heading}\nالنص الحالي:\n{currentText}\nالتعديل المطلوب:\n{requestedChange}\nمقتطفات قانونية موثقة متاحة:\n{trustedContext}";'
-$smartUserNew = '$user = $"نوع الصفقة: {dealType}\nالإجراء: {procedureType}\nعنوان المادة: {heading}\nالنص الحالي:\n{currentText}\nالتعديل المطلوب:\n{requestedChange}\nمقتطفات قانونية موثقة متاحة:\n{trustedContext}\n/no_think";'
+$smartUserOld = 'var user = $"نوع الصفقة: {dealType}\nالإجراء: {procedureType}\nعنوان المادة: {heading}\nالنص الحالي:\n{currentText}\nالتعديل المطلوب:\n{requestedChange}\nمقتطفات قانونية موثقة متاحة:\n{trustedContext}";'
+$smartUserNew = 'var user = $"نوع الصفقة: {dealType}\nالإجراء: {procedureType}\nعنوان المادة: {heading}\nالنص الحالي:\n{currentText}\nالتعديل المطلوب:\n{requestedChange}\nمقتطفات قانونية موثقة متاحة:\n{trustedContext}\n/no_think";'
 if ($smartServiceText.Contains($smartUserOld)) { $smartServiceText = $smartServiceText.Replace($smartUserOld, $smartUserNew) }
 if (-not $smartServiceText.Contains('/no_think')) { throw 'Smart specification prompt does not disable Qwen3 thinking mode.' }
 Set-Content -LiteralPath $smartServicePath -Value $smartServiceText -Encoding utf8
