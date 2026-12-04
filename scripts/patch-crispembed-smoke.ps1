@@ -813,7 +813,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API and llama-server fast-fail dump/symbol diagnostics patch v10.0; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
