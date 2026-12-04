@@ -229,6 +229,7 @@ if ($chatProcDumpExe -and (Test-Path -LiteralPath $chatProcDumpExe -PathType Lea
     $chatServer = Start-Process -FilePath $chatServerPath -ArgumentList $chatArgs -WorkingDirectory (Split-Path $chatServerPath -Parent) -PassThru -WindowStyle Hidden -RedirectStandardOutput $chatStdout -RedirectStandardError $chatStderr
 }
 '@
+$text = $text.Substring(0, $chatServerStartLine.Index) + $launchBlock + [Environment]::NewLine + $text.Substring($chatServerStartLine.Index + $chatServerStartLine.Length)
 if (-not $text.Contains('GMP_PROCDUMP_REPORT_V1')) {
     $reportAnchor = '    return ($diagnosticParts -join "' + [char]96 + 'n")'
     $reportBlock = @'
@@ -346,6 +347,13 @@ if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_
     Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
 }
 $testText = Get-Content -LiteralPath $testPath -Raw
+$launchTestAssertions = @'
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("'-x'", prepare)
+        self.assertIn("$chatServerPath", prepare)
+        self.assertIn("$chatProcDumpWatcher", prepare)
+'@
+$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
 $testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
 if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
