@@ -105,7 +105,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7')
+            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.8')
             if (-not ($patchableRevisions | Where-Object { $prepareText.Contains($_) })) { return $false }
             return $true
           }
@@ -190,7 +190,7 @@ jobs:
             }
 
             if (-not $sourceRoot) {
-              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v9.7). Verify the archive contents.'
+              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v9.8). Verify the archive contents.'
             }
           }
 
@@ -206,27 +206,27 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-qwen-procdump-crash-capture-v9.7')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-03-qwen-procdump-crash-capture-v9.8')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           if ($patchedScript -notmatch [regex]::Escape("'--parallel', '1'") -or $patchedScript -notmatch [regex]::Escape("'--load-mode', 'none'")) { throw 'Qwen CPU smoke startup flags are incomplete.' }
           if ($patchedScript -notmatch 'GMP_WER_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_WER_EVENT_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'Get-WinEvent') { throw 'Windows WER crash-diagnostics patch is incomplete.' }
-          if ($patchedScript -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_PROCDUMP_WATCHER_START_V1' -or $patchedScript -notmatch 'GMP_PROCDUMP_REPORT_V1' -or $patchedScript -notmatch 'Get-AuthenticodeSignature') { throw 'Verified ProcDump native-crash capture patch is incomplete.' }
+          if ($patchedScript -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_PROCDUMP_PID_ATTACH_V1' -or $patchedScript -notmatch 'GMP_PROCDUMP_REPORT_V1' -or $patchedScript -notmatch 'Get-AuthenticodeSignature') { throw 'Verified ProcDump native-crash capture patch is incomplete.' }
           $patchedTests = Get-Content -LiteralPath (Join-Path $sourceRoot 'tests_build_pipeline.py') -Raw
           $expectedChatFlagAssertion = 'self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)'
           $expectedEmbeddingFlagAssertion = 'self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)'
           if (-not $patchedTests.Contains($expectedChatFlagAssertion) -or -not $patchedTests.Contains($expectedEmbeddingFlagAssertion)) { throw 'Source ZIP regression test was not synchronized with Qwen/E5 argument separation.' }
-          if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_WATCHER_START_V1' -or $patchedTests -notmatch '2026-12-03-qwen-procdump-crash-capture-v9.7') { throw 'Source ZIP regression tests do not verify v9.7 ProcDump capture.' }
+          if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_PID_ATTACH_V1' -or $patchedTests -notmatch '2026-12-03-qwen-procdump-crash-capture-v9.8') { throw 'Source ZIP regression tests do not verify v9.8 ProcDump capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Package patched v9.7 source archive
+      - name: Package patched v9.8 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_7_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_8_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -234,14 +234,14 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v9.7 source archive
+      - name: Upload patched v9.8 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
-          name: GMP-NextGen-Source-v9.7
+          name: GMP-NextGen-Source-v9.8
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_5_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_5_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_8_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v9_8_Audited.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
@@ -278,7 +278,7 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-03-qwen-procdump-crash-capture-v9.7')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-03-qwen-procdump-crash-capture-v9.8')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
@@ -297,7 +297,7 @@ jobs:
           if ($scriptText -notmatch "'--parallel', '1'") { throw 'Local chat smoke test must use one deterministic server slot.' }
           if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must use non-mmap model loading.' }
           if ($scriptText -notmatch 'GMP_WER_DIAGNOSTICS_V1' -or $scriptText -notmatch 'GMP_WER_EVENT_DIAGNOSTICS_V1' -or $scriptText -notmatch 'Get-WinEvent') { throw 'Local chat Windows crash-diagnostics hooks are missing.' }
-          if ($scriptText -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $scriptText -notmatch 'GMP_PROCDUMP_WATCHER_START_V1' -or $scriptText -notmatch 'GMP_PROCDUMP_REPORT_V1') { throw 'Local chat ProcDump exception-capture hooks are missing.' }
+          if ($scriptText -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $scriptText -notmatch 'GMP_PROCDUMP_PID_ATTACH_V1' -or $scriptText -notmatch 'GMP_PROCDUMP_REPORT_V1') { throw 'Local chat ProcDump exception-capture hooks are missing.' }
           if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must avoid memory-mapped model loading on Windows.' }
           if (-not $scriptText.Contains('Server version: $($chatVersionOutput.Trim())')) { throw 'Local chat diagnostics must include the exact server version.' }
           if ($scriptText -notmatch "crispembed-server") { throw 'CrispEmbed server build target is missing.' }
