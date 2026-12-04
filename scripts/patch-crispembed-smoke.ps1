@@ -947,25 +947,6 @@ if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarg
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
 Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.0; synchronized embedded workflow.' -ForegroundColor Green
-') {',
-'        throw ''llama.cpp CMake cache is not configured for MultiThreadedDLL (/MD).''',
-'    }',
-'    $compileCommandsPath = Join-Path $llamaBuild ''compile_commands.json''',
-'    if (-not (Test-Path -LiteralPath $compileCommandsPath -PathType Leaf)) { throw ''compile_commands.json is missing; cannot verify MSVC runtime flags.'' }',
-'    $compileCommandsText = Get-Content -LiteralPath $compileCommandsPath -Raw',
-'    if ($compileCommandsText -notmatch ''(?i)(^|[\s"])/MD([\s"]|$)'' -or $compileCommandsText -match ''(?i)(^|[\s"])/MTd?([\s"]|$)'') {',
-'        throw ''MSVC compile commands do not consistently use /MD; refusing a mixed-CRT llama runtime.''',
-'    }',
-'    Write-Host ''Verified uniform MSVC dynamic CRT (/MD) across llama.cpp compilation units.'' -ForegroundColor Green'
-)
-$crtVerify = $crtVerifyLines -join [Environment]::NewLine
-if (-not $text.Contains('# GMP_QWEN_CRT_RUNTIME_VERIFY_V11')) {
-    $text = $text.Replace($cmakeBuildAnchor, $crtVerify + [Environment]::NewLine + $cmakeBuildAnchor)
-}
-if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:(?:STRING|UNINITIALIZED)=MultiThreadedDLL') -or -not $text.Contains('dynamiccrt-ui-off-v4')) {
-    throw 'Shared-CRT patch did not update the embedded runtime script and cache signature.'
-}
-Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 # Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
 # The E5 embedding server must remain free of llama.cpp chat-server options.
