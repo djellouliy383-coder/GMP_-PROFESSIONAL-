@@ -925,7 +925,8 @@ if (-not $testText.Contains('GMP_QWEN_CRT_ABI_FIX_V11')) {
         '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
         '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
         '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
+        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)
+        self.assertIn("cmakeCacheText.Contains", prepare)',
         '        self.assertIn("GMP_QWEN_CRT_RUNTIME_VERIFY_V11", prepare)',
         '        self.assertIn("compile_commands.json", prepare)',
         '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
