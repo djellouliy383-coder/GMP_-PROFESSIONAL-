@@ -9,10 +9,10 @@ $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
-$newRevision = '2026-12-04-qwen-procdump-launch-under-debugger-v9.9'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains($newRevision)
+$newRevision = '2026-12-04-qwen-fastfail-dump-symbols-v10.0'
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
@@ -66,7 +66,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -294,6 +294,227 @@ if (-not $text.Contains('# GMP_WER_EVENT_DIAGNOSTICS_V1')) {
 if (-not $text.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $text.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
     throw 'Windows crash-diagnostics patch was not applied completely.'
 }
+
+# GMP_QWEN_DUMP_SYMBOLS_V10: generate private PDBs and decode minidump exception metadata.
+if (-not $text.Contains('# GMP_QWEN_DUMP_SUMMARY_V1')) {
+    $cmakeTail = "'-DCMAKE_BUILD_TYPE=Release')"
+    $cmakeTailWithSymbols = "'-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_FLAGS_RELEASE=/O2 /Zi', '-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Zi', '-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/DEBUG', '-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=/DEBUG')"
+    if ($text.Contains($cmakeTail)) {
+        $text = $text.Replace($cmakeTail, $cmakeTailWithSymbols)
+    } elseif ($text -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi') {
+        throw 'Could not locate llama.cpp CMake Release flags for private PDB generation.'
+    }
+    $text = $text.Replace('msvc-x64-cpu-release-server-staticcrt-ui-off-known-good-v2', 'msvc-x64-cpu-release-pdb-server-staticcrt-ui-off-v3')
+    $pdbAnchor = 'Get-ChildItem -Path $serverExe.Directory.FullName -Filter ''*.dll'' -File | Copy-Item -Destination $embedding -Force'
+    $pdbBlock = @'
+Get-ChildItem -Path $serverExe.Directory.FullName -Filter '*.dll' -File | Copy-Item -Destination $embedding -Force
+$symbolDirectory = Join-Path $runtime 'llm/symbols'
+New-Item -ItemType Directory -Force -Path $symbolDirectory | Out-Null
+$llamaPdbFiles = @(Get-ChildItem -Path $llamaBuild -Filter '*.pdb' -File -Recurse -ErrorAction SilentlyContinue)
+if ($llamaPdbFiles.Count -lt 1) { throw 'llama.cpp PDB generation was requested but no private symbols were produced.' }
+foreach ($pdbFile in $llamaPdbFiles) { Copy-Item -LiteralPath $pdbFile.FullName -Destination $symbolDirectory -Force }
+Write-Host "Staged $($llamaPdbFiles.Count) llama.cpp private PDB symbol file(s)." -ForegroundColor Green
+'@
+    if ($text.Contains($pdbAnchor)) {
+        $text = $text.Replace($pdbAnchor, $pdbBlock.TrimEnd())
+    } elseif ($text -notmatch 'llamaPdbFiles') {
+        throw 'Could not locate llama.cpp DLL staging point for PDB symbol files.'
+    }
+    $dumpFunction = @'
+# GMP_QWEN_DUMP_SUMMARY_V1
+function Get-ChatDumpSummary {
+    $summary = @()
+    $dumpDirectory = Join-Path $WorkDirectory 'wer-dumps'
+    if (-not (Test-Path -LiteralPath $dumpDirectory -PathType Container)) { return $summary }
+    $dumpFiles = @(Get-ChildItem -LiteralPath $dumpDirectory -Filter '*.dmp' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+    foreach ($dumpFile in $dumpFiles) {
+        $stream = $null
+        $reader = $null
+        try {
+            $stream = [IO.File]::Open($dumpFile.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+            $reader = [IO.BinaryReader]::new($stream)
+            if ($reader.ReadUInt32() -ne 0x504D444D) { throw 'Minidump signature is invalid.' }
+            $stream.Position = 8
+            $streamCount = $reader.ReadUInt32()
+            $directoryRva = $reader.ReadUInt32()
+            $exceptionRva = [long]0
+            $moduleRva = [long]0
+            for ($index = 0; $index -lt $streamCount; $index++) {
+                $stream.Position = $directoryRva + ($index * 12)
+                $streamType = $reader.ReadUInt32()
+                [void]$reader.ReadUInt32()
+                $streamRva = $reader.ReadUInt32()
+                if ($streamType -eq 6) { $exceptionRva = $streamRva }
+                if ($streamType -eq 4) { $moduleRva = $streamRva }
+            }
+            if ($exceptionRva -le 0) { throw 'Minidump has no exception stream.' }
+            $stream.Position = $exceptionRva + 8
+            $exceptionCode = $reader.ReadUInt32()
+            [void]$reader.ReadUInt32()
+            [void]$reader.ReadUInt64()
+            $faultAddress = $reader.ReadUInt64()
+            $parameterCount = $reader.ReadUInt32()
+            [void]$reader.ReadUInt32()
+            $parameter0 = if ($parameterCount -gt 0) { $reader.ReadUInt64() } else { [UInt64]0 }
+            $faultModule = 'unknown-module'
+            $faultOffset = [UInt64]0
+            if ($moduleRva -gt 0) {
+                $stream.Position = $moduleRva
+                $moduleCount = $reader.ReadUInt32()
+                for ($moduleIndex = 0; $moduleIndex -lt $moduleCount; $moduleIndex++) {
+                    $entry = $moduleRva + 4 + ($moduleIndex * 108)
+                    $stream.Position = $entry
+                    $moduleBase = $reader.ReadUInt64()
+                    $moduleSize = $reader.ReadUInt32()
+                    $stream.Position = $entry + 20
+                    $nameRva = $reader.ReadUInt32()
+                    if ($faultAddress -ge $moduleBase -and $faultAddress -lt ($moduleBase + $moduleSize)) {
+                        $stream.Position = $nameRva
+                        $nameBytes = $reader.ReadUInt32()
+                        $faultModule = [Text.Encoding]::Unicode.GetString($reader.ReadBytes([int]$nameBytes))
+                        $faultOffset = $faultAddress - $moduleBase
+                        break
+                    }
+                }
+            }
+            $exceptionText = '0x{0:X8}' -f $exceptionCode
+            $parameterText = [string]$parameter0
+            if ($exceptionCode -eq 0xC0000409 -and $parameter0 -eq 5) { $parameterText = '5 (FAST_FAIL_INVALID_ARG)' }
+            $summary += "Minidump $($dumpFile.Name): Exception=$exceptionText; Parameter0=$parameterText; Fault=$faultModule+0x$($faultOffset.ToString('X')); Address=0x$($faultAddress.ToString('X'))"
+        } catch {
+            $summary += "Minidump $($dumpFile.Name): summary parser failed: $($_.Exception.Message)"
+        } finally {
+            if ($reader) { $reader.Dispose() } elseif ($stream) { $stream.Dispose() }
+        }
+    }
+    return $summary
+}
+'@
+    $diagnosticsAnchor = 'function Get-ChatStartupDiagnostics {'
+    $diagnosticsIndex = $text.IndexOf($diagnosticsAnchor)
+    if ($diagnosticsIndex -lt 0) { throw 'Could not locate local chat diagnostics function for minidump parser insertion.' }
+    $text = $text.Insert($diagnosticsIndex, $dumpFunction + [Environment]::NewLine)
+    $argumentsLine = '        "Arguments: $($chatArgs -join '' '')"'
+    $argumentsReplacement = $argumentsLine + [Environment]::NewLine + '    )' + [Environment]::NewLine + '    $dumpSummary = @(Get-ChatDumpSummary)' + [Environment]::NewLine + '    if ($dumpSummary.Count -gt 0) { $diagnosticParts += $dumpSummary }' + [Environment]::NewLine + '    $diagnosticParts += @('
+    if ($text.Contains($argumentsLine) -and -not $text.Contains('$dumpSummary = @(Get-ChatDumpSummary)')) {
+        $text = $text.Replace($argumentsLine, $argumentsReplacement)
+    }
+}
+if ($text -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $text -notmatch 'FAST_FAIL_INVALID_ARG' -or $text -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $text -notmatch 'llamaPdbFiles') {
+    throw 'v10.0 native crash dump decoding / private-symbol generation patch verification failed.'
+}
+$exitCheckPattern = '(?m)^            throw "Local chat server exited during startup \(exit=.*
+
+# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
+# The E5 embedding server must remain free of llama.cpp chat-server options.
+$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
+if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
+    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$singleQuote = [string][char]39
+$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
+$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
+$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
+if ($testText.Contains($oldTestAssertion)) {
+    $newTestAssertions = @'
+        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
+        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
+        self.assertIn("'--load-mode', 'none'", chat_args)
+        self.assertIn("'--parallel', '1'", chat_args)
+        self.assertIn("'-fit', 'off'", chat_args)
+        self.assertIn("'-lv', '5'", chat_args)
+'@
+    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
+$werTestAssertions = @'
+        self.assertIn("Get-ChatStartupDiagnostics", workflow)
+        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
+        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("'-x'", prepare)
+        self.assertIn("$chatServerPath", prepare)
+        self.assertIn("$chatProcDumpWatcher", prepare)
+        self.assertIn("Get-AuthenticodeSignature", prepare)
+        self.assertIn("Get-WinEvent", prepare)
+        self.assertIn("DumpType", prepare)
+        self.assertIn("local-chat-crash-events.txt", prepare)
+        self.assertIn("wer-dumps/*.dmp", workflow)
+        self.assertIn("local-chat-crash-events.txt", workflow)
+        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
+'@
+if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$launchTestAssertions = @'
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("'-x'", prepare)
+        self.assertIn("$chatServerPath", prepare)
+        self.assertIn("$chatProcDumpWatcher", prepare)
+'@
+$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
+if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
+    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
+    $procdumpTestAssertions = @'
+        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
+        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("Get-AuthenticodeSignature", prepare)
+'@
+    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
+    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
+    $testText = Get-Content -LiteralPath $testPath -Raw
+}
+if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
+    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
+}
+if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
+    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
+}
+
+# Keep the regenerated source archive self-contained and aligned with the live workflow.
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
+$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
+if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
+    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
+    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
+    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
+} else {
+    throw "Live workflow file is missing: $workflowSource"
+}
+$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
+if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
+    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
+}
+Write-Host 'Applied CrispEmbed API and llama-server ProcDump debugger-launch patch v9.9; synchronized embedded workflow.' -ForegroundColor Green
+
+$exitCheckNew = @'
+            $chatServer.WaitForExit(0) | Out-Null
+            $chatServer.Refresh()
+            $chatExitText = 'unavailable from process wrapper'
+            try {
+                $chatExitCandidate = $chatServer.ExitCode
+                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
+            } catch { }
+            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
+'@
+if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
+
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 # Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
