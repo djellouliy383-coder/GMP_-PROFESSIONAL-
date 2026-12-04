@@ -10,9 +10,9 @@ $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
 $newRevision = '2026-12-04-qwen-shared-crt-file-handle-fix-v11.1'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-fastfail-dump-symbols-v10.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains($newRevision)
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-fastfail-dump-symbols-v10.0') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
@@ -66,7 +66,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1', $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -477,7 +477,7 @@ $launchTestAssertions = @'
         self.assertIn("$chatProcDumpWatcher", prepare)
 '@
 $testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
 if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
     $procdumpTestAssertions = @'
@@ -533,7 +533,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and verified typed shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -547,10 +547,252 @@ $exitCheckNew = @'
 '@
 if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
 
-# GMP_QWEN_CRT_ABI_FIX_V11
-# llama_file FILE* handles cross ggml-base.dll and llama.dll. Static CRT (/MT) creates
-# separate descriptor tables in each DLL, so _fileno can reject the FILE and _get_osfhandle
-# triggers _invoke_watson. Force one shared dynamic CRT (/MD) across all CMake targets.
+Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
+
+# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
+# The E5 embedding server must remain free of llama.cpp chat-server options.
+$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
+if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
+    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$singleQuote = [string][char]39
+$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
+$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
+$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
+if ($testText.Contains($oldTestAssertion)) {
+    $newTestAssertions = @'
+        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
+        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
+        self.assertIn("'--load-mode', 'none'", chat_args)
+        self.assertIn("'--parallel', '1'", chat_args)
+        self.assertIn("'-fit', 'off'", chat_args)
+        self.assertIn("'-lv', '5'", chat_args)
+'@
+    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
+$werTestAssertions = @'
+        self.assertIn("Get-ChatStartupDiagnostics", workflow)
+        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
+        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("'-x'", prepare)
+        self.assertIn("$chatServerPath", prepare)
+        self.assertIn("$chatProcDumpWatcher", prepare)
+        self.assertIn("Get-AuthenticodeSignature", prepare)
+        self.assertIn("Get-WinEvent", prepare)
+        self.assertIn("DumpType", prepare)
+        self.assertIn("local-chat-crash-events.txt", prepare)
+        self.assertIn("wer-dumps/*.dmp", workflow)
+        self.assertIn("local-chat-crash-events.txt", workflow)
+        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
+'@
+if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$launchTestAssertions = @'
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("'-x'", prepare)
+        self.assertIn("$chatServerPath", prepare)
+        self.assertIn("$chatProcDumpWatcher", prepare)
+'@
+$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
+if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
+    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
+    $procdumpTestAssertions = @'
+        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
+        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("Get-AuthenticodeSignature", prepare)
+'@
+    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
+    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
+    $testText = Get-Content -LiteralPath $testPath -Raw
+}
+if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
+    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
+}
+if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
+    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
+}
+
+# Keep the regenerated source archive self-contained and aligned with the live workflow.
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
+$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
+if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
+    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
+    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
+    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
+} else {
+    throw "Live workflow file is missing: $workflowSource"
+}
+$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
+if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
+    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
+}
+Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
+
+$exitCheckNew = @'
+            $chatServer.WaitForExit(0) | Out-Null
+            $chatServer.Refresh()
+            $chatExitText = 'unavailable from process wrapper'
+            try {
+                $chatExitCandidate = $chatServer.ExitCode
+                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
+            } catch { }
+            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
+'@
+if ($text -match $exitCheckPattern) {
+    $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1)
+}
+
+# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
+# The E5 embedding server must remain free of llama.cpp chat-server options.
+$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
+if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
+    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$singleQuote = [string][char]39
+$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
+$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
+$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
+if ($testText.Contains($oldTestAssertion)) {
+    $newTestAssertions = @'
+        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
+        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
+        self.assertIn("'--load-mode', 'none'", chat_args)
+        self.assertIn("'--parallel', '1'", chat_args)
+        self.assertIn("'-fit', 'off'", chat_args)
+        self.assertIn("'-lv', '5'", chat_args)
+'@
+    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
+$werTestAssertions = @'
+        self.assertIn("Get-ChatStartupDiagnostics", workflow)
+        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
+        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("'-x'", prepare)
+        self.assertIn("$chatServerPath", prepare)
+        self.assertIn("$chatProcDumpWatcher", prepare)
+        self.assertIn("Get-AuthenticodeSignature", prepare)
+        self.assertIn("Get-WinEvent", prepare)
+        self.assertIn("DumpType", prepare)
+        self.assertIn("local-chat-crash-events.txt", prepare)
+        self.assertIn("wer-dumps/*.dmp", workflow)
+        self.assertIn("local-chat-crash-events.txt", workflow)
+        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
+'@
+if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+$launchTestAssertions = @'
+        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
+        self.assertIn("'-x'", prepare)
+        self.assertIn("$chatServerPath", prepare)
+        self.assertIn("$chatProcDumpWatcher", prepare)
+'@
+$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
+if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
+    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
+    $procdumpTestAssertions = @'
+        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
+        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
+        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
+        self.assertIn("Get-AuthenticodeSignature", prepare)
+'@
+    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
+    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
+    $testText = Get-Content -LiteralPath $testPath -Raw
+}
+
+if (-not $testText.Contains('GMP_QWEN_DUMP_SUMMARY_V1')) {
+    $launchAssertion = '        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)'
+    $extraAssertions = @'
+        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)
+        self.assertIn("FAST_FAIL_INVALID_ARG", prepare)
+        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi", prepare)
+        self.assertIn("llamaPdbFiles", prepare)
+        self.assertIn("unavailable from process wrapper", prepare)
+'@
+    $assertionIndex = $testText.IndexOf($launchAssertion)
+    if ($assertionIndex -lt 0) { throw 'Could not locate ProcDump launch assertions for v10.0 dump/symbol regression coverage.' }
+    $insertAt = $assertionIndex + $launchAssertion.Length
+    $testText = $testText.Insert($insertAt, [Environment]::NewLine + $extraAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+    $testText = Get-Content -LiteralPath $testPath -Raw
+}
+
+if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
+    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
+}
+if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
+    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
+    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
+}
+
+# Keep the regenerated source archive self-contained and aligned with the live workflow.
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
+$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
+if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
+    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
+    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
+    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
+} else {
+    throw "Live workflow file is missing: $workflowSource"
+}
+$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
+if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
+    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
+}
+Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
+
+$exitCheckNew = @'
+            $chatServer.WaitForExit(0) | Out-Null
+            $chatServer.Refresh()
+            $chatExitText = 'unavailable from process wrapper'
+            try {
+                $chatExitCandidate = $chatServer.ExitCode
+                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
+            } catch { }
+            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
+'@
+if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
+
+Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
+# GMP_QWEN_CRT_ABI_FIX_V11: use one shared MSVC dynamic CRT across llama.cpp DLLs.
+# FAST_FAIL_INVALID_ARG (Parameter0=5) is consistent with an invalid CRT file descriptor
+# when FILE* crosses ggml/llama DLL boundaries.
 if (-not $text.Contains('# GMP_QWEN_CRT_ABI_FIX_V11')) {
     $text = '# GMP_QWEN_CRT_ABI_FIX_V11' + [Environment]::NewLine + $text
 }
@@ -559,28 +801,27 @@ $dynamicCrtToken = "'-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL'"
 if ($text.Contains($staticCrtToken)) {
     $text = $text.Replace($staticCrtToken, $dynamicCrtToken)
 } elseif (-not $text.Contains($dynamicCrtToken)) {
-    throw 'Could not locate the pinned llama.cpp MSVC runtime setting; refusing an unverified CRT patch.'
+    throw 'Could not find the llama.cpp MSVC runtime CMake argument; refusing an unverified CRT patch.'
 }
 $text = $text.Replace("'-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_C_FLAGS_RELEASE=/O2 /Zi'",
     "'-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DCMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD'")
 $text = $text.Replace("'-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Zi'", "'-DCMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD'")
 $text = $text.Replace('msvc-x64-cpu-release-pdb-server-staticcrt-ui-off-v3', 'msvc-x64-cpu-release-pdb-server-dynamiccrt-ui-off-v5')
 $cmakeBuildAnchor = "    Invoke-Native 'cmake' @('--build', `$llamaBuild, '--config', 'Release', '--target', 'llama-server', '--parallel', '1', '--verbose')"
-if (-not $text.Contains($cmakeBuildAnchor)) { throw 'Could not locate llama.cpp build command for dynamic-CRT verification.' }
+if (-not $text.Contains($cmakeBuildAnchor)) { throw 'Could not locate llama.cpp build command for CRT verification.' }
 $crtVerifyLines = @(
 '    # GMP_QWEN_CRT_RUNTIME_VERIFY_V11',
-'    # Verify CMake selected one shared dynamic CRT across the complete native build.',
 '    $cmakeCacheText = Get-Content -LiteralPath (Join-Path $llamaBuild ''CMakeCache.txt'') -Raw',
-'    if ($cmakeCacheText -notmatch ''(?m)^CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL') {',
-'        throw ''llama.cpp CMake cache is not configured for MultiThreadedDLL (/MD).''',
+'    if ($cmakeCacheText -notmatch ''(?m)^CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL$'') {',
+'        throw ''CMake cache does not contain the explicitly typed MultiThreadedDLL runtime setting.''',
 '    }',
 '    $compileCommandsPath = Join-Path $llamaBuild ''compile_commands.json''',
-'    if (-not (Test-Path -LiteralPath $compileCommandsPath -PathType Leaf)) { throw ''compile_commands.json is missing; cannot verify MSVC runtime flags.'' }',
+'    if (-not (Test-Path -LiteralPath $compileCommandsPath -PathType Leaf)) { throw ''compile_commands.json is missing; cannot verify compiler CRT flags.'' }',
 '    $compileCommandsText = Get-Content -LiteralPath $compileCommandsPath -Raw',
 '    if ($compileCommandsText -notmatch ''(?i)(^|[\s"])/MD([\s"]|$)'' -or $compileCommandsText -match ''(?i)(^|[\s"])/MTd?([\s"]|$)'') {',
 '        throw ''MSVC compile commands do not consistently use /MD; refusing a mixed-CRT llama runtime.''',
 '    }',
-'    Write-Host ''Verified uniform MSVC dynamic CRT (/MD) across llama.cpp compilation units.'' -ForegroundColor Green'
+'    Write-Host ''Verified typed CMake CRT cache and /MD compiler flags.'' -ForegroundColor Green'
 )
 $crtVerify = $crtVerifyLines -join [Environment]::NewLine
 if (-not $text.Contains('# GMP_QWEN_CRT_RUNTIME_VERIFY_V11')) {
@@ -591,6 +832,7 @@ if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL') -o
 }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
+
 # Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
 # The E5 embedding server must remain free of llama.cpp chat-server options.
 $testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
@@ -672,241 +914,11 @@ if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains(
     throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
 }
 
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
-$exitCheckNew = @'
-            $chatServer.WaitForExit(0) | Out-Null
-            $chatServer.Refresh()
-            $chatExitText = 'unavailable from process wrapper'
-            try {
-                $chatExitCandidate = $chatServer.ExitCode
-                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
-            } catch { }
-            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
-'@
-if ($text -match $exitCheckPattern) {
-    $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1)
+if (-not $testText.Contains($newRevision)) {
+    $testText = $testText.Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision)
 }
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-
-if (-not $testText.Contains('GMP_QWEN_DUMP_SUMMARY_V1')) {
-    $launchAssertion = '        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)'
-    $extraAssertions = @'
-        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)
-        self.assertIn("FAST_FAIL_INVALID_ARG", prepare)
-        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi", prepare)
-        self.assertIn("llamaPdbFiles", prepare)
-        self.assertIn("unavailable from process wrapper", prepare)
-'@
-    $assertionIndex = $testText.IndexOf($launchAssertion)
-    if ($assertionIndex -lt 0) { throw 'Could not locate ProcDump launch assertions for v10.0 dump/symbol regression coverage.' }
-    $insertAt = $assertionIndex + $launchAssertion.Length
-    $testText = $testText.Insert($insertAt, [Environment]::NewLine + $extraAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-$exitCheckNew = @'
-            $chatServer.WaitForExit(0) | Out-Null
-            $chatServer.Refresh()
-            $chatExitText = 'unavailable from process wrapper'
-            try {
-                $chatExitCandidate = $chatServer.ExitCode
-                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
-            } catch { }
-            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
-'@
-if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
-
-Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
+if (-not $testText.Contains('GMP_QWEN_CRT_ABI_FIX_V11')) {
     $crtRegressionAssertions = @(
         '        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)',
         '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
@@ -914,22 +926,17 @@ if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
         '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
         '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
         '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
+        '        self.assertIn("GMP_QWEN_CRT_RUNTIME_VERIFY_V11", prepare)',
         '        self.assertIn("compile_commands.json", prepare)',
         '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
     )
     $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
-    if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
+    if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for CRT regression tests.' }
     $testText = $testText.Replace($crtTestAnchor, $crtTestAnchor + [Environment]::NewLine + ($crtRegressionAssertions -join [Environment]::NewLine))
     Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
     $testText = Get-Content -LiteralPath $testPath -Raw
 }
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
+if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_QWEN_CRT_ABI_FIX_V11')) { throw 'Source ZIP regression tests do not contain the v11.1 shared-CRT assertions.' }
 
 # Keep the regenerated source archive self-contained and aligned with the live workflow.
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -946,1094 +953,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-$exitCheckNew = @'
-            $chatServer.WaitForExit(0) | Out-Null
-            $chatServer.Refresh()
-            $chatExitText = 'unavailable from process wrapper'
-            try {
-                $chatExitCandidate = $chatServer.ExitCode
-                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
-            } catch { }
-            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
-'@
-if ($text -match $exitCheckPattern) {
-    $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1)
-}
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-
-if (-not $testText.Contains('GMP_QWEN_DUMP_SUMMARY_V1')) {
-    $launchAssertion = '        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)'
-    $extraAssertions = @'
-        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)
-        self.assertIn("FAST_FAIL_INVALID_ARG", prepare)
-        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi", prepare)
-        self.assertIn("llamaPdbFiles", prepare)
-        self.assertIn("unavailable from process wrapper", prepare)
-'@
-    $assertionIndex = $testText.IndexOf($launchAssertion)
-    if ($assertionIndex -lt 0) { throw 'Could not locate ProcDump launch assertions for v10.0 dump/symbol regression coverage.' }
-    $insertAt = $assertionIndex + $launchAssertion.Length
-    $testText = $testText.Insert($insertAt, [Environment]::NewLine + $extraAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-$exitCheckNew = @'
-            $chatServer.WaitForExit(0) | Out-Null
-            $chatServer.Refresh()
-            $chatExitText = 'unavailable from process wrapper'
-            try {
-                $chatExitCandidate = $chatServer.ExitCode
-                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
-            } catch { }
-            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
-'@
-if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
-
-Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
-    $crtRegressionAssertions = @(
-        '        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)',
-        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
-        '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
-        '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
-        '        self.assertIn("compile_commands.json", prepare)',
-        '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
-    )
-    $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
-    if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
-    $testText = $testText.Replace($crtTestAnchor, $crtTestAnchor + [Environment]::NewLine + ($crtRegressionAssertions -join [Environment]::NewLine))
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-') {',
-'        throw ''llama.cpp CMake cache is not configured for MultiThreadedDLL (/MD).''',
-'    }',
-'    $compileCommandsPath = Join-Path $llamaBuild ''compile_commands.json''',
-'    if (-not (Test-Path -LiteralPath $compileCommandsPath -PathType Leaf)) { throw ''compile_commands.json is missing; cannot verify MSVC runtime flags.'' }',
-'    $compileCommandsText = Get-Content -LiteralPath $compileCommandsPath -Raw',
-'    if ($compileCommandsText -notmatch ''(?i)(^|[\s"])/MD([\s"]|$)'' -or $compileCommandsText -match ''(?i)(^|[\s"])/MTd?([\s"]|$)'') {',
-'        throw ''MSVC compile commands do not consistently use /MD; refusing a mixed-CRT llama runtime.''',
-'    }',
-'    Write-Host ''Verified uniform MSVC dynamic CRT (/MD) across llama.cpp compilation units.'' -ForegroundColor Green'
-)
-$crtVerify = $crtVerifyLines -join [Environment]::NewLine
-if (-not $text.Contains('# GMP_QWEN_CRT_RUNTIME_VERIFY_V11')) {
-    $text = $text.Replace($cmakeBuildAnchor, $crtVerify + [Environment]::NewLine + $cmakeBuildAnchor)
-}
-if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL') -or -not $text.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('dynamiccrt-ui-off-v5')) {
-    throw 'Shared-CRT patch did not update the embedded runtime script and cache signature.'
-}
-Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-$exitCheckNew = @'
-            $chatServer.WaitForExit(0) | Out-Null
-            $chatServer.Refresh()
-            $chatExitText = 'unavailable from process wrapper'
-            try {
-                $chatExitCandidate = $chatServer.ExitCode
-                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
-            } catch { }
-            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
-'@
-if ($text -match $exitCheckPattern) {
-    $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1)
-}
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-
-if (-not $testText.Contains('GMP_QWEN_DUMP_SUMMARY_V1')) {
-    $launchAssertion = '        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)'
-    $extraAssertions = @'
-        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)
-        self.assertIn("FAST_FAIL_INVALID_ARG", prepare)
-        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi", prepare)
-        self.assertIn("llamaPdbFiles", prepare)
-        self.assertIn("unavailable from process wrapper", prepare)
-'@
-    $assertionIndex = $testText.IndexOf($launchAssertion)
-    if ($assertionIndex -lt 0) { throw 'Could not locate ProcDump launch assertions for v10.0 dump/symbol regression coverage.' }
-    $insertAt = $assertionIndex + $launchAssertion.Length
-    $testText = $testText.Insert($insertAt, [Environment]::NewLine + $extraAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-$exitCheckNew = @'
-            $chatServer.WaitForExit(0) | Out-Null
-            $chatServer.Refresh()
-            $chatExitText = 'unavailable from process wrapper'
-            try {
-                $chatExitCandidate = $chatServer.ExitCode
-                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
-            } catch { }
-            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
-'@
-if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
-
-Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
-    $crtRegressionAssertions = @(
-        '        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)',
-        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
-        '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
-        '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
-        '        self.assertIn("compile_commands.json", prepare)',
-        '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
-    )
-    $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
-    if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
-    $testText = $testText.Replace($crtTestAnchor, $crtTestAnchor + [Environment]::NewLine + ($crtRegressionAssertions -join [Environment]::NewLine))
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-$exitCheckNew = @'
-            $chatServer.WaitForExit(0) | Out-Null
-            $chatServer.Refresh()
-            $chatExitText = 'unavailable from process wrapper'
-            try {
-                $chatExitCandidate = $chatServer.ExitCode
-                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
-            } catch { }
-            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
-'@
-if ($text -match $exitCheckPattern) {
-    $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1)
-}
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-
-if (-not $testText.Contains('GMP_QWEN_DUMP_SUMMARY_V1')) {
-    $launchAssertion = '        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)'
-    $extraAssertions = @'
-        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)
-        self.assertIn("FAST_FAIL_INVALID_ARG", prepare)
-        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi", prepare)
-        self.assertIn("llamaPdbFiles", prepare)
-        self.assertIn("unavailable from process wrapper", prepare)
-'@
-    $assertionIndex = $testText.IndexOf($launchAssertion)
-    if ($assertionIndex -lt 0) { throw 'Could not locate ProcDump launch assertions for v10.0 dump/symbol regression coverage.' }
-    $insertAt = $assertionIndex + $launchAssertion.Length
-    $testText = $testText.Insert($insertAt, [Environment]::NewLine + $extraAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
-
-$exitCheckNew = @'
-            $chatServer.WaitForExit(0) | Out-Null
-            $chatServer.Refresh()
-            $chatExitText = 'unavailable from process wrapper'
-            try {
-                $chatExitCandidate = $chatServer.ExitCode
-                if ($null -ne $chatExitCandidate -and -not [string]::IsNullOrWhiteSpace([string]$chatExitCandidate)) { $chatExitText = [string]$chatExitCandidate }
-            } catch { }
-            throw ("Local chat server exited during startup (exit=" + $chatExitText + ")." + [Environment]::NewLine + (Get-ChatStartupDiagnostics))
-'@
-if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
-
-Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD')) {
-    $crtRegressionAssertions = @(
-        '        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)',
-        '        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
-        '        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)',
-        '        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD", prepare)',
-        '        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)',
-        '        self.assertIn("compile_commands.json", prepare)',
-        '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
-    )
-    $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
-    if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
-    $testText = $testText.Replace($crtTestAnchor, $crtTestAnchor + [Environment]::NewLine + ($crtRegressionAssertions -join [Environment]::NewLine))
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, and shared-CRT file-handle fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
