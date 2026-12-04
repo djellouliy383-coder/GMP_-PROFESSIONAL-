@@ -463,7 +463,7 @@ $launchTestAssertions = @'
         self.assertIn("$chatProcDumpWatcher", prepare)
 '@
 $testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
 if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
     $procdumpTestAssertions = @'
@@ -501,7 +501,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API and llama-server ProcDump debugger-launch patch v9.9; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API and llama-server fast-fail dump/symbol diagnostics patch v10.0; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
