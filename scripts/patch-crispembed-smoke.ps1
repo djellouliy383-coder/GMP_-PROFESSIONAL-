@@ -195,7 +195,7 @@ if ($legacyWatcherStart -ge 0 -and $serverLaunchIndex -gt $legacyWatcherStart) {
     # Remove the old name-polling watcher completely before installing PID attachment.
     $text = $text.Substring(0, $legacyWatcherStart) + $text.Substring($serverLaunchIndex)
 }
-$chatServerStartLine = [regex]::Match($text, '(?m)^.*\$chatServer\s*=\\s*Start-Process\s+-FilePath\s+\$chatServerPath.*$')
+$chatServerStartLine = [regex]::Match($text, '(?m)^.*\$chatServer\s*=\s*Start-Process\s+-FilePath\s+\$chatServerPath.*$')
 if (-not $chatServerStartLine.Success) { throw 'Could not locate the exact llama-server Start-Process line for PID-based ProcDump attachment.' }
 $chatServerStartEnd = $chatServerStartLine.Index + $chatServerStartLine.Length
 $pidAttachBlock = @'
