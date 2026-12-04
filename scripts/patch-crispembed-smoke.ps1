@@ -517,6 +517,22 @@ if (-not $testText.Contains('GMP_QWEN_DUMP_SUMMARY_V1')) {
     $testText = Get-Content -LiteralPath $testPath -Raw
 }
 
+$crtRegressionAssertions = @'
+        self.assertIn("GMP_QWEN_CRT_ABI_FIX_V11", prepare)
+        self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL", prepare)
+        self.assertIn("CMAKE_EXPORT_COMPILE_COMMANDS=ON", prepare)
+        self.assertIn("CMAKE_POLICY_DEFAULT_CMP0091=NEW", prepare)
+        self.assertIn("CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL", prepare)
+        self.assertIn("compile_commands.json", prepare)
+        self.assertIn("dynamiccrt-ui-off-v4", prepare)
+'@
+if (-not $testText.Contains('GMP_QWEN_CRT_ABI_FIX_V11')) {
+    $crtTestAnchor = '        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)'
+    if (-not $testText.Contains($crtTestAnchor)) { throw 'Could not locate Qwen dump assertions for shared-CRT regression tests.' }
+    $testText = $testText.Replace($crtTestAnchor, $crtTestAnchor + [Environment]::NewLine + $crtRegressionAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
+    $testText = Get-Content -LiteralPath $testPath -Raw
+}
 if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
     throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
 }
@@ -554,6 +570,11 @@ $exitCheckNew = @'
 '@
 if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
 
+# Add the marker to the embedded runtime script so the workflow and regression tests
+# can prove the source archive received this exact compatibility fix.
+if (-not $text.Contains('# GMP_QWEN_CRT_ABI_FIX_V11')) {
+    $text = '# GMP_QWEN_CRT_ABI_FIX_V11' + [Environment]::NewLine + $text
+}
 # GMP_QWEN_CRT_ABI_FIX_V11
 # FILE* values cross ggml/llama DLL boundaries. Static CRT gives each DLL a private
 # descriptor table; _fileno in llama.dll can then reject a FILE opened in ggml-base.dll.
