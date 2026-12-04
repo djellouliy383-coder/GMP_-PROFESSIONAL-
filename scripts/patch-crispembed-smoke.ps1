@@ -812,7 +812,7 @@ if (-not $text.Contains($cmakeBuildAnchor)) { throw 'Could not locate llama.cpp 
 $crtVerifyLines = @(
 '    # GMP_QWEN_CRT_RUNTIME_VERIFY_V11',
 '    $cmakeCacheText = Get-Content -LiteralPath (Join-Path $llamaBuild ''CMakeCache.txt'') -Raw',
-'    if ($cmakeCacheText -notmatch ''(?m)^CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL$'') {',
+'    if (-not $cmakeCacheText.Contains(''CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL'')) {',
 '        throw ''CMake cache does not contain the explicitly typed MultiThreadedDLL runtime setting.''',
 '    }',
 '    $compileCommandsPath = Join-Path $llamaBuild ''compile_commands.json''',
