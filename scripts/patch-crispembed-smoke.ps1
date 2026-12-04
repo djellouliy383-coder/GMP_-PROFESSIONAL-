@@ -478,6 +478,24 @@ if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
     $testText = Get-Content -LiteralPath $testPath -Raw
 }
+
+if (-not $testText.Contains('GMP_QWEN_DUMP_SUMMARY_V1')) {
+    $launchAssertion = '        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)'
+    $extraAssertions = @'
+        self.assertIn("GMP_QWEN_DUMP_SUMMARY_V1", prepare)
+        self.assertIn("FAST_FAIL_INVALID_ARG", prepare)
+        self.assertIn("CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi", prepare)
+        self.assertIn("llamaPdbFiles", prepare)
+        self.assertIn("unavailable from process wrapper", prepare)
+'@
+    $assertionIndex = $testText.IndexOf($launchAssertion)
+    if ($assertionIndex -lt 0) { throw 'Could not locate ProcDump launch assertions for v10.0 dump/symbol regression coverage.' }
+    $insertAt = $assertionIndex + $launchAssertion.Length
+    $testText = $testText.Insert($insertAt, [Environment]::NewLine + $extraAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+    $testText = Get-Content -LiteralPath $testPath -Raw
+}
+
 if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
     throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
 }
