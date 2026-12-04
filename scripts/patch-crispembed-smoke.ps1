@@ -9,8 +9,8 @@ $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
-$newRevision = '2026-12-04-qwen-shared-crt-file-handle-fix-v11.1'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains($newRevision)
+$newRevision = '2026-12-04-qwen-no-think-chat-response-fix-v12.0'
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
 $needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
@@ -66,7 +66,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1', $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -529,6 +529,44 @@ if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
 } else {
     throw "Live workflow file is missing: $workflowSource"
 }
+# GMP_QWEN_NO_THINK_V12: Qwen3 must return user-facing text in message.content.
+$smartServicePath = Join-Path $SourceRoot 'GMP.Data/Services/SmartSpecificationService.cs'
+if (-not (Test-Path -LiteralPath $smartServicePath -PathType Leaf)) { throw "Smart specification service is missing: $smartServicePath" }
+$smartServiceText = Get-Content -LiteralPath $smartServicePath -Raw
+$smartUserOld = '$user = $"نوع الصفقة: {dealType}\nالإجراء: {procedureType}\nعنوان المادة: {heading}\nالنص الحالي:\n{currentText}\nالتعديل المطلوب:\n{requestedChange}\nمقتطفات قانونية موثقة متاحة:\n{trustedContext}";'
+$smartUserNew = '$user = $"نوع الصفقة: {dealType}\nالإجراء: {procedureType}\nعنوان المادة: {heading}\nالنص الحالي:\n{currentText}\nالتعديل المطلوب:\n{requestedChange}\nمقتطفات قانونية موثقة متاحة:\n{trustedContext}\n/no_think";'
+if ($smartServiceText.Contains($smartUserOld)) { $smartServiceText = $smartServiceText.Replace($smartUserOld, $smartUserNew) }
+if (-not $smartServiceText.Contains('/no_think')) { throw 'Smart specification prompt does not disable Qwen3 thinking mode.' }
+Set-Content -LiteralPath $smartServicePath -Value $smartServiceText -Encoding utf8
+
+$smartTestsPath = Join-Path $SourceRoot 'tests_smart_specification_engine.py'
+if (-not (Test-Path -LiteralPath $smartTestsPath -PathType Leaf)) { throw "Smart specification tests are missing: $smartTestsPath" }
+$smartTestsText = Get-Content -LiteralPath $smartTestsPath -Raw
+if (-not $smartTestsText.Contains('/no_think')) {
+    $smartTestsText = $smartTestsText.Replace("        self.assertIn('parsed.IsLoopback', self.service)", "        self.assertIn('parsed.IsLoopback', self.service)" + [Environment]::NewLine + "        self.assertIn('/no_think', self.service)")
+    Set-Content -LiteralPath $smartTestsPath -Value $smartTestsText -Encoding utf8
+}
+$chatTestsPath = Join-Path $SourceRoot 'tests_chat_runtime_packaging.py'
+if (-not (Test-Path -LiteralPath $chatTestsPath -PathType Leaf)) { throw "Chat runtime tests are missing: $chatTestsPath" }
+$chatTestsText = Get-Content -LiteralPath $chatTestsPath -Raw
+if (-not $chatTestsText.Contains('/no_think')) {
+    $chatTestsText = $chatTestsText.Replace('            "choices[0].message.content",', '            "choices[0].message.content",' + [Environment]::NewLine + '            "/no_think",')
+    Set-Content -LiteralPath $chatTestsPath -Value $chatTestsText -Encoding utf8
+}
+$testText = Get-Content -LiteralPath $testPath -Raw
+if (-not $testText.Contains('GMP_QWEN_NO_THINK_V12')) {
+    $noThinkAssertions = @'
+        self.assertIn("GMP_QWEN_NO_THINK_V12", prepare)
+        self.assertIn("/no_think", prepare)
+        smart_service = (ROOT / "GMP.Data" / "Services" / "SmartSpecificationService.cs").read_text(encoding="utf-8-sig")
+        self.assertIn("/no_think", smart_service)
+'@
+    $noThinkAnchor = '        self.assertIn("dynamiccrt-ui-off-v5", prepare)'
+    if (-not $testText.Contains($noThinkAnchor)) { throw 'Could not locate shared-CRT source assertions for Qwen no-think regression tests.' }
+    $testText = $testText.Replace($noThinkAnchor, $noThinkAnchor + [Environment]::NewLine + $noThinkAssertions.TrimEnd())
+    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
+}
+
 $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
@@ -830,6 +868,13 @@ if (-not $text.Contains('# GMP_QWEN_CRT_RUNTIME_VERIFY_V11')) {
 if (-not $text.Contains('CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL') -or -not $text.Contains('CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD') -or -not $text.Contains('dynamiccrt-ui-off-v5')) {
     throw 'Shared-CRT patch did not update the embedded runtime script and cache signature.'
 }
+if (-not $text.Contains('# GMP_QWEN_NO_THINK_V12')) {
+    $text = $text.Replace("@{ role = 'user'; content = 'اكتب كلمة اختبار.' }", "@{ role = 'user'; content = 'اكتب كلمة اختبار. /no_think' }")
+    if (-not $text.Contains('/no_think')) { throw 'Qwen3 smoke prompt was not switched to non-thinking response mode.' }
+    $text = $text.Replace('max_tokens = 32', 'max_tokens = 96')
+    $text = $text.Replace('    $chatBody = @{', '    # GMP_QWEN_NO_THINK_V12' + [Environment]::NewLine + '    $chatBody = @{')
+}
+if (-not $text.Contains('/no_think') -or -not $text.Contains('max_tokens = 96')) { throw 'Qwen3 non-thinking smoke prompt or generation budget is missing.' }
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 
