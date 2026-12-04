@@ -12,7 +12,7 @@ $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
 $newRevision = '2026-12-04-qwen-procdump-pid-attach-v9.8'
 $knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
@@ -188,6 +188,13 @@ try {
 # GMP_PROCDUMP_PID_ATTACH_V1
 # Attach to the exact process ID returned by Start-Process; avoid the fragile
 # process-name polling mode (-w), which missed the short-lived Qwen startup.
+$legacyWatcherStart = $text.IndexOf('# GMP_PROCDUMP_WATCHER_START_V1')
+$serverLaunchAnchor = '$chatServer = Start-Process -FilePath $chatServerPath'
+$serverLaunchIndex = $text.IndexOf($serverLaunchAnchor)
+if ($legacyWatcherStart -ge 0 -and $serverLaunchIndex -gt $legacyWatcherStart) {
+    # Remove the old name-polling watcher completely before installing PID attachment.
+    $text = $text.Substring(0, $legacyWatcherStart) + $text.Substring($serverLaunchIndex)
+}
 $chatServerStartLine = [regex]::Match($text, '(?m)^.*\\$chatServer\\s*=\\s*Start-Process\\s+-FilePath\\s+\\$chatServerPath.*$')
 if (-not $chatServerStartLine.Success) { throw 'Could not locate the exact llama-server Start-Process line for PID-based ProcDump attachment.' }
 $chatServerStartEnd = $chatServerStartLine.Index + $chatServerStartLine.Length
