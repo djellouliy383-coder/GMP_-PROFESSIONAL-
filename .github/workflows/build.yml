@@ -105,7 +105,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7', '2026-12-04-qwen-procdump-pid-attach-v9.8', '2026-12-04-qwen-procdump-launch-under-debugger-v9.9', '2026-12-04-qwen-fastfail-dump-symbols-v10.0')
+            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7', '2026-12-04-qwen-procdump-pid-attach-v9.8', '2026-12-04-qwen-procdump-launch-under-debugger-v9.9', '2026-12-04-qwen-fastfail-dump-symbols-v10.0', '2026-12-04-qwen-shared-crt-file-handle-fix-v11.0')
             if (-not ($patchableRevisions | Where-Object { $prepareText.Contains($_) })) { return $false }
             return $true
           }
@@ -190,7 +190,7 @@ jobs:
             }
 
             if (-not $sourceRoot) {
-              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v10.0). Verify the archive contents.'
+              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v11.0). Verify the archive contents.'
             }
           }
 
@@ -206,7 +206,8 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1') -Raw
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-04-qwen-fastfail-dump-symbols-v10.0')) { throw 'Runtime diagnostics patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0')) { throw 'Runtime diagnostics/shared-CRT patch revision marker was not applied.' }
+          if ($patchedScript -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $patchedScript -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL' -or $patchedScript -notmatch 'CMAKE_EXPORT_COMPILE_COMMANDS=ON' -or $patchedScript -notmatch 'CMAKE_POLICY_DEFAULT_CMP0091=NEW' -or $patchedScript -notmatch 'dynamiccrt-ui-off-v4') { throw 'Uniform dynamic-CRT (/MD) ABI fix is missing from the patched source ZIP.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
           if ($patchedScript -notmatch [regex]::Escape("'--parallel', '1'") -or $patchedScript -notmatch [regex]::Escape("'--load-mode', 'none'")) { throw 'Qwen CPU smoke startup flags are incomplete.' }
@@ -279,7 +280,8 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-04-qwen-fastfail-dump-symbols-v10.0')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0')) { throw 'Offline runtime bootstrap revision marker is missing or stale.' }
+          if ($scriptText -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $scriptText -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL' -or $scriptText -notmatch 'CMAKE_EXPORT_COMPILE_COMMANDS=ON' -or $scriptText -notmatch 'CMAKE_POLICY_DEFAULT_CMP0091=NEW' -or $scriptText -notmatch 'dynamiccrt-ui-off-v4') { throw 'Uniform dynamic-CRT (/MD) configuration and cache invalidation are missing.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
           if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
@@ -299,7 +301,7 @@ jobs:
           if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must use non-mmap model loading.' }
           if ($scriptText -notmatch 'GMP_WER_DIAGNOSTICS_V1' -or $scriptText -notmatch 'GMP_WER_EVENT_DIAGNOSTICS_V1' -or $scriptText -notmatch 'Get-WinEvent') { throw 'Local chat Windows crash-diagnostics hooks are missing.' }
           if ($scriptText -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $scriptText -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $scriptText -notmatch "'-x'" -or $scriptText -notmatch 'GMP_PROCDUMP_REPORT_V1') { throw 'Local chat ProcDump exception-capture hooks are missing.' }
-          if ($scriptText -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $scriptText -notmatch 'FAST_FAIL_INVALID_ARG' -or $scriptText -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $scriptText -notmatch 'llamaPdbFiles') { throw 'Local chat native dump parser or private PDB generation is missing.' }
+          if ($scriptText -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $scriptText -notmatch 'MultiThreadedDLL' -or $scriptText -notmatch 'compile_commands.json' -or $scriptText -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $scriptText -notmatch 'FAST_FAIL_INVALID_ARG' -or $scriptText -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $scriptText -notmatch 'llamaPdbFiles') { throw 'Local chat native dump parser or private PDB generation is missing.' }
           if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must avoid memory-mapped model loading on Windows.' }
           if (-not $scriptText.Contains('Server version: $($chatVersionOutput.Trim())')) { throw 'Local chat diagnostics must include the exact server version.' }
           if ($scriptText -notmatch "crispembed-server") { throw 'CrispEmbed server build target is missing.' }
