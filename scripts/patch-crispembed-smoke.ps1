@@ -320,14 +320,14 @@ $werTestAssertions = @'
         self.assertIn("local-chat-crash-events.txt", prepare)
         self.assertIn("wer-dumps/*.dmp", workflow)
         self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-03-qwen-procdump-crash-capture-v9.7", workflow)
+        self.assertIn("2026-12-04-qwen-procdump-pid-attach-v9.8", workflow)
 '@
 if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
     $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
     Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
 }
 $testText = Get-Content -LiteralPath $testPath -Raw
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7')
+$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_PID_ATTACH_V1').Replace("'-w', 'llama-server'", '[string]$chatServer.Id')
 if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
     $procdumpTestAssertions = @'
@@ -342,8 +342,8 @@ if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
     Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
     $testText = Get-Content -LiteralPath $testPath -Raw
 }
-if (-not $testText.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or -not $testText.Contains('GMP_PROCDUMP_WATCHER_START_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-w', 'llama-server'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.7 ProcDump capture.'
+if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_PID_ATTACH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains('[string]$chatServer.Id')) {
+    throw 'Source ZIP regression tests were not advanced to v9.8 ProcDump PID attachment.'
 }
 if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
     -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
@@ -365,4 +365,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API and llama-server ProcDump crash-capture patch v9.7; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API and llama-server ProcDump PID-attachment patch v9.8; synchronized embedded workflow.' -ForegroundColor Green
