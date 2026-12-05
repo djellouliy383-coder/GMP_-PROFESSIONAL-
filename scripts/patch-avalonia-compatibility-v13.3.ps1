@@ -169,10 +169,17 @@ $factoryVerify = [IO.File]::ReadAllText($factoryPath)
 $recordVerify = [IO.File]::ReadAllText($recordDialogPath)
 $catalogueVerify = [IO.File]::ReadAllText($cataloguePath)
 $monitoringVerify = [IO.File]::ReadAllText($monitoringPath)
+$documentCenterVerify = [IO.File]::ReadAllText($documentCenterPath)
+$correspondenceAiVerify = [IO.File]::ReadAllText($correspondenceAiPath)
+$aiDraftVerify = [IO.File]::ReadAllText($aiDraftPath)
 if ($factoryVerify -notmatch 'Task<GmpDbContext> CreateDbContextAsync' -or
     $recordVerify -notmatch 'Select\(textBox => textBox\.Text' -or
-    $catalogueVerify -match '_grid\.Items\.Count' -or
-    $monitoringVerify -match '\bU\(') {
+    $catalogueVerify -match '_grid\.Items\.Count|filtered\.Length' -or
+    $monitoringVerify -match '\bU\(' -or
+    $documentCenterVerify -match '_dealGrid\.Items\.' -or
+    $correspondenceAiVerify -match 'originalDocument\.RelativePath' -or
+    $aiDraftVerify -match 'VerticalScrollBarVisibility|HorizontalScrollBarVisibility' -or
+    ([IO.File]::ReadAllText((Join-Path $appRoot 'Views/MainWindow.cs'))) -match 'Avalonia\.Layout\.FlowDirection') {
     throw 'One or more C# / Avalonia compatibility invariants failed.'
 }
 $provenancePath = Join-Path $SourceRoot 'scripts/patch-avalonia-compatibility-v13.3.ps1'
