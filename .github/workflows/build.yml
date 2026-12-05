@@ -430,8 +430,17 @@ jobs:
                   }
           '@
           $monitoringText = $monitoringText.Substring(0, $actionStart) + $replacement + $monitoringText.Substring($actionEnd)
-          if ($monitoringText -match 'Response to correspondence \\{correspondence.ReferenceNumber\\}.*\\)\\)\\)\\);') {
-              throw 'Legacy nested correspondence action expression remains after v13.1 repair.'
+          # Literal checks avoid PowerShell regex parsing of nested C# parentheses.
+          $legacyAction = 'async () => await PrintLinkedCorrespondenceDocumentAsync('
+          if ($monitoringText.Contains($legacyAction)) {
+            throw 'Legacy nested correspondence action expression remains after v13.1 repair.'
+          }
+          if (-not $monitoringText.Contains('PrintLinkedCorrespondenceDocumentAsync(dealDocumentRows, correspondence.PrimaryDealDocumentId, primaryTitle)')) {
+            throw 'Primary correspondence print callback verification failed.'
+          }
+          if (-not $monitoringText.Contains('PrintLinkedCorrespondenceDocumentAsync(dealDocumentRows, correspondence.ResponseDealDocumentId, responseTitle)')) {
+            throw 'Response correspondence print callback verification failed.'
+          }
           }
           Set-Content -LiteralPath $monitoringPath -Value $monitoringText -Encoding UTF8
           Write-Host 'Project-monitoring correspondence action syntax repair v13.1 passed.' -ForegroundColor Green
