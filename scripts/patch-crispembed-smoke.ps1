@@ -1081,26 +1081,30 @@ foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','runtime
 # Repair source ZIP corruption found by the Windows .NET compile gate.
 $localizationPath = Join-Path $SourceRoot 'GMP.Data/Services/DocumentTemplateLocalization.cs'
 if (-not (Test-Path -LiteralPath $localizationPath -PathType Leaf)) { throw "Template localization source is missing: $localizationPath" }
-$localizationText = Get-Content -LiteralPath $localizationPath -Raw -Encoding UTF8
-$brokenLocalization = @'
-            ["reservations_status"] = ("État des réserves", "Status of reservations"),
-            ,
-            ["statement_number"] = ("Numéro du décompte", "Statement number"),
-            ,
-            ,
-            ["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents")
-            ["address"] = ("Adresse", "Address"),
-'@
-$fixedLocalization = @'
-            ["reservations_status"] = ("État des réserves", "Status of reservations"),
-            ["statement_number"] = ("Numéro du décompte", "Statement number"),
-            ["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents"),
-            ["address"] = ("Adresse", "Address"),
-'@
-if ($localizationText.Contains($brokenLocalization)) {
-    $localizationText = $localizationText.Replace($brokenLocalization, $fixedLocalization)
+$localizationLines = [System.Collections.Generic.List[string]]::new()
+foreach ($line in (Get-Content -LiteralPath $localizationPath -Encoding UTF8)) { [void]$localizationLines.Add($line) }
+$localizationStart = -1
+$localizationEnd = -1
+for ($i = 0; $i -lt $localizationLines.Count; $i++) {
+    if ($localizationLines[$i].Contains('["reservations_status"]')) { $localizationStart = $i }
+    if ($localizationStart -ge 0 -and $localizationLines[$i].Contains('["address"]')) { $localizationEnd = $i; break }
 }
-if ([regex]::IsMatch($localizationText, '(?m)^[ \t]*,[ \t]*$') -or -not $localizationText.Contains('["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents"),')) {
+if ($localizationStart -lt 0 -or $localizationEnd -le $localizationStart) {
+    throw 'Could not locate the reservations_status-to-address localization dictionary range.'
+}
+$localizationLines.RemoveRange($localizationStart, $localizationEnd - $localizationStart + 1)
+$localizationReplacement = [string[]]@(
+    '            ["reservations_status"] = ("État des réserves", "Status of reservations"),',
+    '            ["statement_number"] = ("Numéro du décompte", "Statement number"),',
+    '            ["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents"),',
+    '            ["address"] = ("Adresse", "Address"),'
+)
+$localizationLines.InsertRange($localizationStart, $localizationReplacement)
+$localizationText = [string]::Join([Environment]::NewLine, $localizationLines)
+$localizedRange = $localizationLines.GetRange($localizationStart, $localizationReplacement.Count)
+if (($localizedRange | Where-Object { $_ -match '^[ \t]*,[ \t]*$' }).Count -gt 0 -or
+    -not $localizedRange[2].Contains('["supporting_docs"]') -or -not $localizedRange[2].TrimEnd().EndsWith(',') -or
+    -not $localizedRange[3].Contains('["address"]')) {
     throw 'DocumentTemplateLocalization dictionary syntax repair could not be verified.'
 }
 Set-Content -LiteralPath $localizationPath -Value $localizationText -Encoding UTF8
