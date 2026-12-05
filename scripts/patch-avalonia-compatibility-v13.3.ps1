@@ -165,6 +165,109 @@ foreach ($testFile in $pythonTests) {
     if ($testPatched -ne $testText) { Set-TextFile $testFile.FullName $testPatched }
 }
 
+# GMP_NULLABILITY_WARNING_REPAIR_V13_4
+$moneyWordsPath = Join-Path $SourceRoot 'GMP.Core/Financial/MoneyWords.cs'
+$moneyWordsText = [IO.File]::ReadAllText($moneyWordsPath).Replace('ToDzdWords(centimes, language)', 'ToDzdWords(centimes, lang)')
+if (-not $moneyWordsText.Contains('ToDzdWords(centimes, lang)')) { throw 'MoneyWords normalized language repair failed.' }
+Set-TextFile $moneyWordsPath $moneyWordsText
+
+$workspacePath = Join-Path $SourceRoot 'GMP.Data/Services/WorkspaceServices.cs'
+$workspaceText = [IO.File]::ReadAllText($workspacePath)
+if (-not $workspaceText.Contains('var extractedValue = extracted ?? string.Empty;')) {
+    $workspaceAnchor = 'extracted = await _extractor.ExtractAsync(destination, ct);'
+    if (-not $workspaceText.Contains($workspaceAnchor)) { throw 'Workspace extractor assignment anchor not found.' }
+    $workspaceText = $workspaceText.Replace($workspaceAnchor, $workspaceAnchor + [Environment]::NewLine + '            var extractedValue = extracted ?? string.Empty;')
+}
+$workspaceText = $workspaceText.Replace('!string.IsNullOrWhiteSpace(extracted)', '!string.IsNullOrWhiteSpace(extractedValue)')
+$workspaceText = $workspaceText.Replace('extracted.Contains(', 'extractedValue.Contains(')
+Set-TextFile $workspacePath $workspaceText
+
+$generalStoragePath = Join-Path $SourceRoot 'GMP.Data/Services/GeneralDocumentStorageService.cs'
+$generalStorageText = [IO.File]::ReadAllText($generalStoragePath)
+if (-not $generalStorageText.Contains('var extractedValue = extractedText ?? string.Empty;')) {
+    $storageAnchor = 'extractedText = await _extractor.ExtractAsync(target, ct);'
+    if (-not $generalStorageText.Contains($storageAnchor)) { throw 'General document extractor assignment anchor not found.' }
+    $generalStorageText = $generalStorageText.Replace($storageAnchor, $storageAnchor + [Environment]::NewLine + '                var extractedValue = extractedText ?? string.Empty;')
+}
+$generalStorageText = $generalStorageText.Replace('!string.IsNullOrWhiteSpace(extractedText)', '!string.IsNullOrWhiteSpace(extractedValue)')
+$generalStorageText = $generalStorageText.Replace('extractedText.Contains(', 'extractedValue.Contains(')
+Set-TextFile $generalStoragePath $generalStorageText
+
+$semanticPath = Join-Path $SourceRoot 'GMP.Data/Services/DocumentTemplateSemanticMappingService.cs'
+$semanticText = [IO.File]::ReadAllText($semanticPath)
+$semanticStart = $semanticText.IndexOf('        foreach (var mapping in manifest.Mappings)')
+$semanticEnd = $semanticText.IndexOf('        return manifest;', $semanticStart)
+if ($semanticStart -lt 0 -or $semanticEnd -lt 0) { throw 'Semantic mapping validation block boundaries not found.' }
+$semanticLoop = @'
+        foreach (var mapping in manifest.Mappings)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (mapping is null)
+                throw new InvalidDataException("اقتراح فارغ في خريطة القالب.");
+
+            var candidateId = mapping.CandidateId ?? "";
+            var partName = mapping.PartName ?? "";
+            var location = mapping.Location ?? "";
+            var fieldName = mapping.FieldName ?? "";
+            var label = mapping.Label ?? "";
+            if (!Regex.IsMatch(candidateId, "^[a-f0-9]{20}$", RegexOptions.CultureInvariant))
+                throw new InvalidDataException("معرف اقتراح غير صالح في خريطة القالب.");
+            if (!AllowedFields.Contains(fieldName))
+                throw new InvalidDataException("تحتوي خريطة القالب على حقل غير مسموح.");
+            if (!candidateIds.Add(candidateId))
+                throw new InvalidDataException("معرف اقتراح مكرر في خريطة القالب.");
+            if (!locations.Add(partName + "|" + location))
+                throw new InvalidDataException("موقع مكرر في خريطة القالب.");
+            var allowedPart = IsSupportedWordPart(partName);
+            var paragraphLocation = Regex.IsMatch(location, @"^paragraph:[0-9]+$", RegexOptions.CultureInvariant);
+            var bodyTableLocation = partName == "word/document.xml" &&
+                Regex.IsMatch(location, @"^table:[0-9]+:row:[0-9]+:cell:[0-9]+$", RegexOptions.CultureInvariant);
+            if (!allowedPart || (!paragraphLocation && !bodyTableLocation) ||
+                string.IsNullOrWhiteSpace(label) || label.Length > 160)
+                throw new InvalidDataException("موقع أو وسم غير صالح في خريطة القالب.");
+
+            if (paragraphLocation)
+            {
+                var paragraphMatch = Regex.Match(location, @"^paragraph:(?<index>[0-9]+)$", RegexOptions.CultureInvariant);
+                _ = ParseLocatorIndex(paragraphMatch.Groups["index"].Value);
+            }
+            else if (bodyTableLocation)
+            {
+                var cellMatch = Regex.Match(location, @"^table:(?<table>[0-9]+):row:(?<row>[0-9]+):cell:(?<cell>[0-9]+)$", RegexOptions.CultureInvariant);
+                _ = ParseLocatorIndex(cellMatch.Groups["table"].Value);
+                _ = ParseLocatorIndex(cellMatch.Groups["row"].Value);
+                _ = ParseLocatorIndex(cellMatch.Groups["cell"].Value);
+            }
+
+            var normalizedLabel = NormalizeLabel(label);
+            if (!Aliases.TryGetValue(normalizedLabel, out var suggestedFields) ||
+                !suggestedFields.Contains(fieldName, StringComparer.Ordinal))
+                throw new InvalidDataException("الحقل المعتمد لا يطابق الاقتراحات الدلالية للوسم؛ أعد تحليل القالب واعتماد الخريطة.");
+            var expectedCandidateId = CreateCandidateId(partName, location, normalizedLabel);
+            if (!string.Equals(candidateId, expectedCandidateId, StringComparison.Ordinal))
+                throw new InvalidDataException("معرف الاقتراح لا يطابق الوسم وموقعه؛ ملف اعتماد الخريطة قد يكون معدلاً.");
+        }
+'@
+$semanticText = $semanticText.Substring(0, $semanticStart) + $semanticLoop + [Environment]::NewLine + $semanticText.Substring($semanticEnd)
+Set-TextFile $semanticPath $semanticText
+
+$docxIntegrityPath = Join-Path $SourceRoot 'GMP.Data/Services/DocxOutputIntegrityValidator.cs'
+$docxIntegrityText = [IO.File]::ReadAllText($docxIntegrityPath)
+$docxIntegrityText = $docxIntegrityText.Replace('.Where(value => !string.IsNullOrWhiteSpace(value))' + [Environment]::NewLine + '            .ToHashSet(StringComparer.Ordinal);', '.Where(value => !string.IsNullOrWhiteSpace(value))' + [Environment]::NewLine + '            .Select(value => value!)' + [Environment]::NewLine + '            .ToHashSet(StringComparer.Ordinal);')
+if ($docxIntegrityText -notmatch 'Select\(value => value!\)') { throw 'DOCX style reference nullability repair failed.' }
+Set-TextFile $docxIntegrityPath $docxIntegrityText
+
+$assistantContextPath = Join-Path $SourceRoot 'GMP.Data/Services/LocalAssistantContextService.cs'
+$assistantContextText = [IO.File]::ReadAllText($assistantContextPath)
+$assistantContextText = $assistantContextText.Replace('.Select(NormalizeForSearch).ToArray();', '.Select(value => NormalizeForSearch(value ?? string.Empty)).ToArray();')
+if (-not $assistantContextText.Contains('.Select(value => NormalizeForSearch(value ?? string.Empty)).ToArray();')) { throw 'Local assistant nullable field normalization repair failed.' }
+Set-TextFile $assistantContextPath $assistantContextText
+
+$smartSpecificationPath = Join-Path $SourceRoot 'GMP.Data/Services/SmartSpecificationService.cs'
+$smartSpecificationText = [IO.File]::ReadAllText($smartSpecificationPath).Replace('MoneyWords.ToDzdWords(centimes, language)', 'MoneyWords.ToDzdWords(centimes, lang)')
+if (-not $smartSpecificationText.Contains('MoneyWords.ToDzdWords(centimes, lang)')) { throw 'Smart specification normalized language repair failed.' }
+Set-TextFile $smartSpecificationPath $smartSpecificationText
+
 $factoryVerify = [IO.File]::ReadAllText($factoryPath)
 $recordVerify = [IO.File]::ReadAllText($recordDialogPath)
 $catalogueVerify = [IO.File]::ReadAllText($cataloguePath)
@@ -172,6 +275,12 @@ $monitoringVerify = [IO.File]::ReadAllText($monitoringPath)
 $documentCenterVerify = [IO.File]::ReadAllText($documentCenterPath)
 $correspondenceAiVerify = [IO.File]::ReadAllText($correspondenceAiPath)
 $aiDraftVerify = [IO.File]::ReadAllText($aiDraftPath)
+$workspaceVerify = [IO.File]::ReadAllText($workspacePath)
+$generalStorageVerify = [IO.File]::ReadAllText($generalStoragePath)
+$semanticVerify = [IO.File]::ReadAllText($semanticPath)
+$docxIntegrityVerify = [IO.File]::ReadAllText($docxIntegrityPath)
+$assistantContextVerify = [IO.File]::ReadAllText($assistantContextPath)
+$smartSpecificationVerify = [IO.File]::ReadAllText($smartSpecificationPath)
 if ($factoryVerify -notmatch 'Task<GmpDbContext> CreateDbContextAsync' -or
     $recordVerify -notmatch 'Select\(textBox => textBox\.Text' -or
     $catalogueVerify -match '_grid\.Items\.Count|filtered\.Length' -or
@@ -179,6 +288,12 @@ if ($factoryVerify -notmatch 'Task<GmpDbContext> CreateDbContextAsync' -or
     $documentCenterVerify -match '_dealGrid\.Items\.' -or
     $correspondenceAiVerify -match 'originalDocument\.RelativePath' -or
     $aiDraftVerify -match 'VerticalScrollBarVisibility|HorizontalScrollBarVisibility' -or
+    $workspaceVerify -match 'extracted\.Contains\(' -or
+    $generalStorageVerify -match 'extractedText\.Contains\(' -or
+    $semanticVerify -match 'Regex\.Match\(mapping\.Location|CreateCandidateId\(mapping\.' -or
+    $docxIntegrityVerify -notmatch 'Select\(value => value!\)' -or
+    $assistantContextVerify -match '\.Select\(NormalizeForSearch\)\.ToArray\(\)' -or
+    $smartSpecificationVerify -match 'ToDzdWords\(centimes, language\)' -or
     ([IO.File]::ReadAllText((Join-Path $appRoot 'Views/MainWindow.cs'))) -match 'Avalonia\.Layout\.FlowDirection') {
     throw 'One or more C# / Avalonia compatibility invariants failed.'
 }
