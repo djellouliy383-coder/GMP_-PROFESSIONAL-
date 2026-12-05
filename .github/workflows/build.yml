@@ -341,7 +341,7 @@ jobs:
           # Preserve the intended line breaks as escaped newline sequences.
           $mainWindowPath = Join-Path $sourceRoot 'GMP.App/Views/MainWindow.cs'
           $mainWindowText = Get-Content -LiteralPath $mainWindowPath -Raw
-          $fixedNotice = '            ["تم حفظ النسخة محلياً وإنتاج بصمة SHA-256.\nحالة استخراج النص: "] = ("La copie a été enregistrée localement et son empreinte SHA-256 a été générée.\nÉtat de l’extraction du texte : ", "The copy was saved locally and its SHA-256 hash generated.\nText extraction status: "),'
+          $fixedNotice = '            ["تم حفظ النسخة محلياً وإنتاج بصمة SHA-256.\nحالة استخراج النص: "] = ("La copie a été enregistrée localement et son empreinte SHA-256 a été générée.\nÉtat de l''extraction du texte : ", "The copy was saved locally and its SHA-256 hash generated.\nText extraction status: "),'
           if (-not $mainWindowText.Contains($fixedNotice)) {
             $startMarker = '            ["تم حفظ النسخة محلياً وإنتاج بصمة SHA-256.'
             $endMarker = 'Text extraction status: "),'
