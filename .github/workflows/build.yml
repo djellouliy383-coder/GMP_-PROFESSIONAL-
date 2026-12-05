@@ -307,7 +307,34 @@ jobs:
             throw 'Editable financial table generation verification failed.'
           }
           Set-Content -LiteralPath $specPath -Value $specText -Encoding UTF8
-          Write-Host 'GMP document output policy and editable financial table fixes v12.8 passed.' -ForegroundColor Green
+
+          # Synchronize source-level regression assertions with the corrected behavior.
+          $policyTestPath = Join-Path $sourceRoot 'tests_document_output_policy_universal.py'
+          $policyTests = Get-Content -LiteralPath $policyTestPath -Raw
+          $oldPolicyAssertion = '        self.assertIn("EscapeFieldValue(m.Groups[1].Value", source)' + $nl
+          $newPolicyAssertions = '        self.assertIn("EscapeFieldValue(key, value, lang, field is not null && !field.Required)", source)' + $nl +
+              '        self.assertIn("bool optional = false", source)' + $nl +
+              '        self.assertIn("(optional || OptionalDateFieldKeys.Contains(key)) && string.IsNullOrWhiteSpace(value)", source)' + $nl
+          if (-not $policyTests.Contains($newPolicyAssertions.Trim())) {
+            if (-not $policyTests.Contains($oldPolicyAssertion)) { throw 'Universal document-output regression test anchor was not found.' }
+            $policyTests = $policyTests.Replace($oldPolicyAssertion, $newPolicyAssertions)
+          }
+          $oldDateAssertion = '        self.assertIn("OptionalDateFieldKeys.Contains(key) && string.IsNullOrWhiteSpace(value)", source)' + $nl
+          if ($policyTests.Contains($oldDateAssertion)) { $policyTests = $policyTests.Replace($oldDateAssertion, '') }
+          Set-Content -LiteralPath $policyTestPath -Value $policyTests -Encoding UTF8
+
+          $specTestPath = Join-Path $sourceRoot 'tests_smart_specification_engine.py'
+          $specTests = Get-Content -LiteralPath $specTestPath -Raw
+          $oldSpecAssertion = "        self.assertIn('options.IncludeFinancialTables && deal.FinancialLines.Any()', self.service)"
+          $newSpecAssertions = "        self.assertIn('if (options.IncludeFinancialTables)', self.service)" + $nl +
+              "        self.assertIn('var emptyColumns = new[]', self.service)" + $nl +
+              "        self.assertNotIn('options.IncludeFinancialTables && deal.FinancialLines.Any()', self.service)"
+          if (-not $specTests.Contains($newSpecAssertions.Trim())) {
+            if (-not $specTests.Contains($oldSpecAssertion)) { throw 'Smart-specification financial-table regression test anchor was not found.' }
+            $specTests = $specTests.Replace($oldSpecAssertion, $newSpecAssertions)
+          }
+          Set-Content -LiteralPath $specTestPath -Value $specTests -Encoding UTF8
+          Write-Host 'GMP document output policy, editable financial tables and synchronized regression tests v12.8 passed.' -ForegroundColor Green
 
           # GMP_DEPENDENCY_SECURITY_ALIGNMENT_V12_7
           # Pin patched transitive packages in the projects that consume them.
