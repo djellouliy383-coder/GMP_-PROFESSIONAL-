@@ -311,7 +311,7 @@ jobs:
           # Synchronize source-level regression assertions with the corrected behavior.
           $policyTestPath = Join-Path $sourceRoot 'tests_document_output_policy_universal.py'
           $policyTests = Get-Content -LiteralPath $policyTestPath -Raw
-          $oldPolicyAssertion = '        self.assertIn("EscapeFieldValue(m.Groups[1].Value", source)' + $nl
+          $oldPolicyAssertion = '        self.assertIn("EscapeFieldValue(m.Groups[1].Value", source)'
           $newPolicyAssertions = '        self.assertIn("EscapeFieldValue(key, value, lang, field is not null && !field.Required)", source)' + $nl +
               '        self.assertIn("bool optional = false", source)' + $nl +
               '        self.assertIn("(optional || OptionalDateFieldKeys.Contains(key)) && string.IsNullOrWhiteSpace(value)", source)' + $nl
@@ -319,7 +319,7 @@ jobs:
             if (-not $policyTests.Contains($oldPolicyAssertion)) { throw 'Universal document-output regression test anchor was not found.' }
             $policyTests = $policyTests.Replace($oldPolicyAssertion, $newPolicyAssertions)
           }
-          $oldDateAssertion = '        self.assertIn("OptionalDateFieldKeys.Contains(key) && string.IsNullOrWhiteSpace(value)", source)' + $nl
+          $oldDateAssertion = '        self.assertIn("OptionalDateFieldKeys.Contains(key) && string.IsNullOrWhiteSpace(value)", source)'
           if ($policyTests.Contains($oldDateAssertion)) { $policyTests = $policyTests.Replace($oldDateAssertion, '') }
           Set-Content -LiteralPath $policyTestPath -Value $policyTests -Encoding UTF8
 
