@@ -190,7 +190,7 @@ jobs:
             }
 
             if (-not $sourceRoot) {
-              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v12.1 or v12.4). Verify the archive contents.'
+              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v12.4, including v12.3). Verify the archive contents.'
             }
           }
 
@@ -210,6 +210,15 @@ jobs:
           if ($patchedScript -notmatch 'GMP_RUNTIME_MANIFEST_CONTRACT_V1' -or $patchedScript -notmatch 'runtime-assets.contract.json' -or $patchedScript -notmatch 'networkPolicy = \$contractManifest\.networkPolicy' -or $patchedScript -notmatch 'components = \$contractManifest\.components' -or $patchedScript -notmatch 'chatStartup = \$contractManifest\.chatStartup' -or $patchedScript -notmatch 'embeddingRuntime = \$contractManifest\.embeddingRuntime') { throw 'Offline AI manifest contract preservation patch was not applied to the source archive.' }
           
           if ($patchedScript -notmatch [regex]::Escape('2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4')) { throw 'Runtime diagnostics/shared-CRT patch revision marker was not applied.' }
+
+          $localizationText = Get-Content -LiteralPath (Join-Path $sourceRoot 'GMP.Data/Services/DocumentTemplateLocalization.cs') -Raw
+          if ($localizationText -match '(?m)^[ \t]*,[ \t]*$' -or $localizationText -notmatch '\["supporting_docs"\].*,\r?\n\s*\["address"\]') { throw 'C# template localization dictionary syntax repair is missing.' }
+          $templateLines = Get-Content -LiteralPath (Join-Path $sourceRoot 'GMP.Data/Services/DocumentTemplateService.cs')
+          $paymentIndex = -1
+          for ($i = 0; $i -lt $templateLines.Count; $i++) { if ($templateLines[$i].Contains('T("payment_statement"')) { $paymentIndex = $i; break } }
+          if ($paymentIndex -lt 0 -or -not $templateLines[$paymentIndex].TrimEnd().EndsWith(',')) { throw 'Payment statement template separator repair is missing.' }
+          $docxReaderText = Get-Content -LiteralPath (Join-Path $sourceRoot 'GMP.Data/Services/DocxLayoutProfileReader.cs') -Raw
+          if ($docxReaderText -notmatch 'var cells = row\.Elements\(W \+ "tc"\)' -or $docxReaderText -notmatch '\.Where\(r => !string\.IsNullOrEmpty\(r\.Text\)\)\.ToArray\(\)\)\.ToArray\(\);') { throw 'DOCX layout paragraph/table syntax repair is missing.' }
           if ($patchedScript -notmatch 'GMP_QWEN_NO_THINK_V12' -or $patchedScript -notmatch '/no_think' -or $patchedScript -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $patchedScript -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL' -or $patchedScript -notmatch 'CMAKE_EXPORT_COMPILE_COMMANDS=ON' -or $patchedScript -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedScript -notmatch 'CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedScript -notmatch 'dynamiccrt-ui-off-v5') { throw 'Explicit shared dynamic-CRT flags and cache invalidation are missing from the patched source ZIP.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
