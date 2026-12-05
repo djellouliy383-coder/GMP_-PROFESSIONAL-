@@ -1094,19 +1094,14 @@ $fixedLocalization = @'
 if ($localizationText.Contains($brokenLocalization)) {
     $localizationText = $localizationText.Replace($brokenLocalization, $fixedLocalization)
 }
-if ($localizationText -match '(?m)^[ \t]*,[ \t]*
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, shared-CRT fix, and immutable runtime-contract snapshot; synchronized source archive.' -ForegroundColor Green
- -or -not $localizationText.Contains('["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents"),')) {
+if ([regex]::IsMatch($localizationText, '(?m)^[ \t]*,[ \t]*$') -or -not $localizationText.Contains('["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents"),')) {
     throw 'DocumentTemplateLocalization dictionary syntax repair could not be verified.'
 }
 Set-Content -LiteralPath $localizationPath -Value $localizationText -Encoding UTF8
 
 $templateServicePath = Join-Path $SourceRoot 'GMP.Data/Services/DocumentTemplateService.cs'
 if (-not (Test-Path -LiteralPath $templateServicePath -PathType Leaf)) { throw "Document template service is missing: $templateServicePath" }
-$templateServiceLines = [System.Collections.Generic.List[string]](Get-Content -LiteralPath $templateServicePath -Encoding UTF8)
+$templateServiceLines = @(Get-Content -LiteralPath $templateServicePath -Encoding UTF8)
 $paymentLine = -1
 for ($i = 0; $i -lt $templateServiceLines.Count; $i++) {
     if ($templateServiceLines[$i].Contains('T("payment_statement"')) { $paymentLine = $i; break }
