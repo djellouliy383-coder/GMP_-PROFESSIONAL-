@@ -207,7 +207,7 @@ jobs:
           $prepareRuntimePath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
 
-          # GMP_CSHARP_COMPILATION_FIX_V12_6
+          # GMP_CSHARP_COMPILATION_FIX_V12_7
           # Repair the two source-level compile regressions in the selected ZIP,
           # then fail closed if the expected original code is not present.
           $semanticPath = Join-Path $sourceRoot 'GMP.Data/Services/DocumentTemplateSemanticMappingService.cs'
@@ -239,9 +239,53 @@ jobs:
           $semanticVerify = Get-Content -LiteralPath $semanticPath -Raw
           $specVerify = Get-Content -LiteralPath $specPath -Raw
           if ($semanticVerify -notmatch '(?m)^using System\.Xml;' -or $specVerify -notmatch 'BuildTypeSpecificClauses[\s\S]{0,500}string Input\(string\? value\)') {
-            throw 'GMP C# compilation repair v12.6 did not pass source verification.'
+            throw 'GMP C# compilation repair v12.7 did not pass source verification.'
           }
           Write-Host 'GMP C# compilation repair v12.6 passed.' -ForegroundColor Green
+          # GMP_DEPENDENCY_SECURITY_ALIGNMENT_V12_7
+          # Pin patched transitive packages in the projects that consume them.
+          function Set-GmpPackageVersion([string]$ProjectPath, [string]$PackageId, [string]$Version) {
+            [xml]$project = Get-Content -LiteralPath $ProjectPath -Raw
+            $matches = @($project.SelectNodes("//PackageReference[@Include='$PackageId' or @Update='$PackageId']"))
+            if ($matches.Count -gt 0) {
+              foreach ($node in $matches) {
+                if ($node.HasAttribute('Version')) { $node.SetAttribute('Version', $Version) }
+                else {
+                  $versionNode = $node.SelectSingleNode('Version')
+                  if ($null -eq $versionNode) { $versionNode = $project.CreateElement('Version'); [void]$node.AppendChild($versionNode) }
+                  $versionNode.InnerText = $Version
+                }
+              }
+            } else {
+              $group = $project.SelectSingleNode('/Project/ItemGroup[PackageReference]')
+              if ($null -eq $group) { $group = $project.CreateElement('ItemGroup'); [void]$project.DocumentElement.AppendChild($group) }
+              $package = $project.CreateElement('PackageReference')
+              $package.SetAttribute('Include', $PackageId)
+              $package.SetAttribute('Version', $Version)
+              [void]$group.AppendChild($package)
+            }
+            $project.Save($ProjectPath)
+          }
+          $dataProject = Join-Path $sourceRoot 'GMP.Data/GMP.Data.csproj'
+          $appProject = Join-Path $sourceRoot 'GMP.App/GMP.App.csproj'
+          Set-GmpPackageVersion $dataProject 'SQLitePCLRaw.lib.e_sqlite3' '2.1.14'
+          Set-GmpPackageVersion $dataProject 'System.Security.Cryptography.Pkcs' '10.0.15'
+          Set-GmpPackageVersion $dataProject 'System.Security.Cryptography.Xml' '10.0.13'
+          Set-GmpPackageVersion $appProject 'Tmds.DBus.Protocol' '0.21.3'
+          [xml]$dataVerify = Get-Content -LiteralPath $dataProject -Raw
+          [xml]$appVerify = Get-Content -LiteralPath $appProject -Raw
+          foreach ($expected in @(
+            @{ Id='SQLitePCLRaw.lib.e_sqlite3'; Version='2.1.14' },
+            @{ Id='System.Security.Cryptography.Pkcs'; Version='10.0.15' },
+            @{ Id='System.Security.Cryptography.Xml'; Version='10.0.13' }
+          )) {
+            $node = $dataVerify.SelectSingleNode("//PackageReference[@Include='$($expected.Id)']")
+            if ($null -eq $node -or $node.GetAttribute('Version') -ne $expected.Version) { throw "Package pin verification failed: $($expected.Id)" }
+          }
+          $dbusNode = $appVerify.SelectSingleNode("//PackageReference[@Include='Tmds.DBus.Protocol']")
+          if ($null -eq $dbusNode -or $dbusNode.GetAttribute('Version') -ne '0.21.3') { throw 'Tmds.DBus.Protocol package pin verification failed.' }
+          Write-Host 'GMP dependency security alignment v12.7 passed.' -ForegroundColor Green
+
 
           $patchedScript = Get-Content -LiteralPath $prepareRuntimePath -Raw
           if ($patchedScript -notmatch 'GMP_RUNTIME_MANIFEST_CONTRACT_V1' -or $patchedScript -notmatch 'runtime-assets.contract.json' -or $patchedScript -notmatch 'networkPolicy = \$contractManifest\.networkPolicy' -or $patchedScript -notmatch 'components = \$contractManifest\.components' -or $patchedScript -notmatch 'chatStartup = \$contractManifest\.chatStartup' -or $patchedScript -notmatch 'embeddingRuntime = \$contractManifest\.embeddingRuntime') { throw 'Offline AI manifest contract preservation patch was not applied to the source archive.' }
@@ -273,14 +317,14 @@ jobs:
           if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Package patched v12.6 source archive
+      - name: Package patched v12.7 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_CSharp_Compilation_Fix_v12_6_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_CSharp_And_Dependency_Fix_v12_7_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -288,11 +332,11 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v12.6 source archive
+      - name: Upload patched v12.7 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
-          name: GMP-NextGen-Source-v12.6
+          name: GMP-NextGen-Source-v12.7
           path: |
             ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip
             ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip.sha256
