@@ -199,7 +199,7 @@ jobs:
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
 
-      - name: Apply and verify Qwen shared-CRT ABI fix v12.4
+      - name: Apply and verify source compatibility and dependency security overlays v12.7
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -241,14 +241,14 @@ jobs:
           if ($semanticVerify -notmatch '(?m)^using System\.Xml;' -or $specVerify -notmatch 'BuildTypeSpecificClauses[\s\S]{0,500}string Input\(string\? value\)') {
             throw 'GMP C# compilation repair v12.7 did not pass source verification.'
           }
-          Write-Host 'GMP C# compilation repair v12.6 passed.' -ForegroundColor Green
+          Write-Host 'GMP C# compilation repair v12.7 passed.' -ForegroundColor Green
           # GMP_DEPENDENCY_SECURITY_ALIGNMENT_V12_7
           # Pin patched transitive packages in the projects that consume them.
           function Set-GmpPackageVersion([string]$ProjectPath, [string]$PackageId, [string]$Version) {
             [xml]$project = Get-Content -LiteralPath $ProjectPath -Raw
-            $matches = @($project.SelectNodes("//PackageReference[@Include='$PackageId' or @Update='$PackageId']"))
-            if ($matches.Count -gt 0) {
-              foreach ($node in $matches) {
+            $packageNodes = @($project.SelectNodes("//PackageReference[@Include='$PackageId' or @Update='$PackageId']"))
+            if ($packageNodes.Count -gt 0) {
+              foreach ($node in $packageNodes) {
                 if ($node.HasAttribute('Version')) { $node.SetAttribute('Version', $Version) }
                 else {
                   $versionNode = $node.SelectSingleNode('Version')
