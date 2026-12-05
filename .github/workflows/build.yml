@@ -199,7 +199,7 @@ jobs:
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
 
-      - name: Apply and verify source compatibility and dependency security overlays v12.7
+      - name: Apply and verify source compatibility, document output and dependency security overlays v12.8
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -241,7 +241,74 @@ jobs:
           if ($semanticVerify -notmatch '(?m)^using System\.Xml;' -or $specVerify -notmatch 'BuildTypeSpecificClauses[\s\S]{0,500}string Input\(string\? value\)') {
             throw 'GMP C# compilation repair v12.7 did not pass source verification.'
           }
-          Write-Host 'GMP C# compilation repair v12.7 passed.' -ForegroundColor Green
+          # GMP_DOCUMENT_OUTPUT_AND_SPECIFICATION_TABLE_FIX_V12_8
+          # Keep absent optional fields blank; do not invent dates or substitute placeholders.
+          $templatePath = Join-Path $sourceRoot 'GMP.Data/Services/DocumentTemplateService.cs'
+          $templateText = Get-Content -LiteralPath $templatePath -Raw
+          $oldInterpolation = 'var resolved = Regex.Replace(line, @"\{([a-zA-Z0-9_]+)\}", m => EscapeFieldValue(m.Groups[1].Value, values.TryGetValue(m.Groups[1].Value, out var v) ? v : null, lang));'
+          $newInterpolation = @'
+var resolved = Regex.Replace(line, @"\{([a-zA-Z0-9_]+)\}", m =>
+                    {
+                        var key = m.Groups[1].Value;
+                        var field = template.Fields.FirstOrDefault(f => f.Key == key);
+                        var value = values.TryGetValue(key, out var supplied) ? supplied : null;
+                        return EscapeFieldValue(key, value, lang, field is not null && !field.Required);
+                    });
+'@
+          if (-not $templateText.Contains($newInterpolation.Trim())) {
+            if (-not $templateText.Contains($oldInterpolation)) { throw 'Document template field interpolation anchor was not found; refusing a blind patch.' }
+            $templateText = $templateText.Replace($oldInterpolation, $newInterpolation.Trim())
+          }
+          $nl = [Environment]::NewLine
+          $oldEscape = 'private static string EscapeFieldValue(string key, string? value, string language) =>' + $nl + '        OptionalDateFieldKeys.Contains(key) && string.IsNullOrWhiteSpace(value) ? string.Empty : EscapeValue(value, language);'
+          $newEscape = 'private static string EscapeFieldValue(string key, string? value, string language, bool optional = false) =>' + $nl + '        (optional || OptionalDateFieldKeys.Contains(key)) && string.IsNullOrWhiteSpace(value) ? string.Empty : EscapeValue(value, language);'
+          if (-not $templateText.Contains($newEscape)) {
+            if ($templateText.Contains($oldEscape)) { $templateText = $templateText.Replace($oldEscape, $newEscape) }
+            else {
+              $oldEscapeLf = $oldEscape.Replace($nl, [char]10)
+              if (-not $templateText.Contains($oldEscapeLf)) { throw 'Document template optional-field formatter anchor was not found.' }
+              $templateText = $templateText.Replace($oldEscapeLf, $newEscape.Replace($nl, [char]10))
+            }
+          }
+          if ($templateText -notmatch 'EscapeFieldValue\(key, value, lang, field is not null && !field.Required\)' -or $templateText -notmatch 'bool optional = false') {
+            throw 'Optional document-field output policy verification failed.'
+          }
+          Set-Content -LiteralPath $templatePath -Value $templateText -Encoding UTF8
+
+          # Always include an editable financial table when enabled. Empty rows remain blank.
+          $specPath = Join-Path $sourceRoot 'GMP.Data/Services/SmartSpecificationService.cs'
+          $specText = Get-Content -LiteralPath $specPath -Raw
+          $oldFinancialGate = 'if (options.IncludeFinancialTables && deal.FinancialLines.Any())'
+          $newFinancialGate = 'if (options.IncludeFinancialTables)'
+          if (-not $specText.Contains($newFinancialGate)) {
+            if (-not $specText.Contains($oldFinancialGate)) { throw 'Financial appendix inclusion anchor was not found.' }
+            $specText = $specText.Replace($oldFinancialGate, $newFinancialGate)
+          }
+          $oldEmptyFinancial = 'if (lines.Count == 0)' + $nl + '            return "لا توجد أسطر مالية مسجلة في ملف الصفقة. يجب إعداد الجداول انطلاقاً من الدراسة والتقدير المصادق عليه.";'
+          $newEmptyFinancial = @'
+if (lines.Count == 0)
+        {
+            var emptyColumns = new[] { "الرقم", "الرمز", "التعيين", "الوحدة", "الكمية", "السعر الوحدوي (دج)", "المجموع (دج)" };
+            return "لا توجد أسطر مالية مسجلة في ملف الصفقة. يجب إدخال البيانات من بطاقة الصفقة ومطابقتها مع الدراسة والتقدير المصادق عليه قبل الاعتماد." + "\n" +
+                FormatPipeRow(emptyColumns) + "\n" +
+                FormatPipeRow(Enumerable.Repeat("---", emptyColumns.Length)) + "\n" +
+                FormatPipeRow(Enumerable.Repeat("", emptyColumns.Length));
+        }
+'@
+          if (-not $specText.Contains($newEmptyFinancial.Trim())) {
+            if ($specText.Contains($oldEmptyFinancial)) { $specText = $specText.Replace($oldEmptyFinancial, $newEmptyFinancial.Trim()) }
+            else {
+              $oldEmptyFinancialLf = $oldEmptyFinancial.Replace($nl, [char]10)
+              if (-not $specText.Contains($oldEmptyFinancialLf)) { throw 'Empty financial appendix formatter anchor was not found.' }
+              $specText = $specText.Replace($oldEmptyFinancialLf, $newEmptyFinancial.Trim())
+            }
+          }
+          if ($specText -notmatch 'if \(options\.IncludeFinancialTables\)' -or $specText -notmatch 'var emptyColumns = new\[\]') {
+            throw 'Editable financial table generation verification failed.'
+          }
+          Set-Content -LiteralPath $specPath -Value $specText -Encoding UTF8
+          Write-Host 'GMP document output policy and editable financial table fixes v12.8 passed.' -ForegroundColor Green
+
           # GMP_DEPENDENCY_SECURITY_ALIGNMENT_V12_7
           # Pin patched transitive packages in the projects that consume them.
           function Set-GmpPackageVersion([string]$ProjectPath, [string]$PackageId, [string]$Version) {
@@ -317,14 +384,14 @@ jobs:
           if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Package patched v12.7 source archive
+      - name: Package patched v12.8 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_CSharp_And_Dependency_Fix_v12_7_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_8_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -332,14 +399,14 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v12.7 source archive
+      - name: Upload patched v12.8 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
-          name: GMP-NextGen-Source-v12.7
+          name: GMP-NextGen-Source-v12.8
           path: |
-            ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_8_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_8_Audited.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
