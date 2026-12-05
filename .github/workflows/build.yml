@@ -105,7 +105,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7', '2026-12-04-qwen-procdump-pid-attach-v9.8', '2026-12-04-qwen-procdump-launch-under-debugger-v9.9', '2026-12-04-qwen-fastfail-dump-symbols-v10.0', '2026-12-05-runtime-manifest-contract-preservation-v12.1', '2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4', '2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3', '2026-12-04-qwen-shared-crt-file-handle-fix-v11.0')
+            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7', '2026-12-04-qwen-procdump-pid-attach-v9.8', '2026-12-04-qwen-procdump-launch-under-debugger-v9.9', '2026-12-04-qwen-fastfail-dump-symbols-v10.0', '2026-12-05-runtime-manifest-contract-preservation-v12.1', '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5', '2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3', '2026-12-04-qwen-shared-crt-file-handle-fix-v11.0')
             if (-not ($patchableRevisions | Where-Object { $prepareText.Contains($_) })) { return $false }
             return $true
           }
@@ -209,7 +209,7 @@ jobs:
           $patchedScript = Get-Content -LiteralPath $prepareRuntimePath -Raw
           if ($patchedScript -notmatch 'GMP_RUNTIME_MANIFEST_CONTRACT_V1' -or $patchedScript -notmatch 'runtime-assets.contract.json' -or $patchedScript -notmatch 'networkPolicy = \$contractManifest\.networkPolicy' -or $patchedScript -notmatch 'components = \$contractManifest\.components' -or $patchedScript -notmatch 'chatStartup = \$contractManifest\.chatStartup' -or $patchedScript -notmatch 'embeddingRuntime = \$contractManifest\.embeddingRuntime') { throw 'Offline AI manifest contract preservation patch was not applied to the source archive.' }
           
-          if ($patchedScript -notmatch [regex]::Escape('2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4')) { throw 'Runtime diagnostics/shared-CRT patch revision marker was not applied.' }
+          if ($patchedScript -notmatch [regex]::Escape('2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5')) { throw 'Runtime diagnostics/shared-CRT patch revision marker was not applied.' }
 
           $localizationText = Get-Content -LiteralPath (Join-Path $sourceRoot 'GMP.Data/Services/DocumentTemplateLocalization.cs') -Raw
           if ($localizationText -match '(?m)^[ \t]*,[ \t]*$' -or $localizationText -notmatch '\["supporting_docs"\].*,\r?\n\s*\["address"\]') { throw 'C# template localization dictionary syntax repair is missing.' }
@@ -219,6 +219,8 @@ jobs:
           if ($paymentIndex -lt 0 -or -not $templateLines[$paymentIndex].TrimEnd().EndsWith(',')) { throw 'Payment statement template separator repair is missing.' }
           $docxReaderText = Get-Content -LiteralPath (Join-Path $sourceRoot 'GMP.Data/Services/DocxLayoutProfileReader.cs') -Raw
           if ($docxReaderText -notmatch 'var cells = row\.Elements\(W \+ "tc"\)' -or $docxReaderText -notmatch '\.Where\(r => !string\.IsNullOrEmpty\(r\.Text\)\)\.ToArray\(\)\)\)\.ToArray\(\);') { throw 'DOCX layout paragraph/table syntax repair is missing.' }
+          $migrationText = Get-Content -LiteralPath (Join-Path $sourceRoot 'GMP.Data/Migrations/202611120009_LocalSemanticIndex.cs') -Raw
+          if ($migrationText -notmatch '(?m)^using Microsoft\.EntityFrameworkCore;\r?
           if ($patchedScript -notmatch 'GMP_QWEN_NO_THINK_V12' -or $patchedScript -notmatch '/no_think' -or $patchedScript -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $patchedScript -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL' -or $patchedScript -notmatch 'CMAKE_EXPORT_COMPILE_COMMANDS=ON' -or $patchedScript -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedScript -notmatch 'CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedScript -notmatch 'dynamiccrt-ui-off-v5') { throw 'Explicit shared dynamic-CRT flags and cache invalidation are missing from the patched source ZIP.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
           if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
@@ -231,7 +233,7 @@ jobs:
           $expectedChatFlagAssertion = 'self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)'
           $expectedEmbeddingFlagAssertion = 'self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)'
           if (-not $patchedTests.Contains($expectedChatFlagAssertion) -or -not $patchedTests.Contains($expectedEmbeddingFlagAssertion)) { throw 'Source ZIP regression test was not synchronized with Qwen/E5 argument separation.' }
-          if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
+          if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
       - name: Package patched v12.4 source archive
@@ -241,7 +243,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v12_0_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -255,8 +257,8 @@ jobs:
         with:
           name: GMP-NextGen-Source-v12.4
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v12_0_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Ref187_CrispEmbed_E5_RuntimeFix_v12_0_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
@@ -293,7 +295,365 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $scriptText = Get-Content -LiteralPath $scriptPath -Raw
-          if ($scriptText -notmatch [regex]::Escape('2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4') -or -not (Test-Path -LiteralPath (Join-Path $sourceRoot 'runtime/runtime-assets.contract.json') -PathType Leaf)) { throw 'Offline runtime contract snapshot or bootstrap revision marker is missing.' }
+          if ($scriptText -notmatch [regex]::Escape('2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') -or -not (Test-Path -LiteralPath (Join-Path $sourceRoot 'runtime/runtime-assets.contract.json') -PathType Leaf)) { throw 'Offline runtime contract snapshot or bootstrap revision marker is missing.' }
+          if ($scriptText -notmatch 'GMP_QWEN_NO_THINK_V12' -or $scriptText -notmatch '/no_think' -or $scriptText -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $scriptText -notmatch 'GMP_QWEN_CRT_RUNTIME_VERIFY_V11' -or $scriptText -notmatch 'cmakeCacheText.Contains' -or $scriptText -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL' -or $scriptText -notmatch 'CMAKE_EXPORT_COMPILE_COMMANDS=ON' -or $scriptText -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD' -or $scriptText -notmatch 'CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD' -or $scriptText -notmatch 'dynamiccrt-ui-off-v5') { throw 'Uniform dynamic-CRT (/MD) configuration and cache invalidation are missing.' }
+          if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
+          if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
+          if ($scriptText -notmatch '131624960') { throw 'Pinned cstr E5 Q8_0 byte-size check is missing.' }
+          if ($scriptText -notmatch 'cstr/multilingual-e5-small-GGUF') { throw 'Pinned cstr E5 model source is missing.' }
+          if ($scriptText -notmatch '274299fdb785d87e8d907a24af76016cb1a8a1d8') { throw 'Immutable cstr E5 model revision is missing.' }
+          if ($scriptText -notmatch '\$crispTag = ''v0.17.21''') { throw 'Pinned CrispEmbed v0.17.21 source tag is missing.' }
+          if ($scriptText -notmatch 'crispembed-server.exe') { throw 'E5 runtime must use crispembed-server.exe, not standard llama-server.' }
+          if ($scriptText -notmatch '/health/ready') { throw 'CrispEmbed readiness probe must use /health/ready.' }
+          if ($scriptText -notmatch '/v1/embeddings') { throw 'CrispEmbed embedding smoke test endpoint is missing.' }
+          if ($scriptText -match '127\.0\.0\.1:18767/v1/models') { throw 'CrispEmbed embedding smoke test must not call unsupported /v1/models.' }
+          if ($scriptText -notmatch 'expectedChatModelSha256 = ''da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4''') { throw 'Pinned Qwen3 low-memory model SHA-256 pre-load check is missing.' }
+          if ($scriptText -notmatch 'Get-ChatStartupDiagnostics') { throw 'Local chat crash diagnostics are missing.' }
+          if ($scriptText -notmatch 'local-chat.stderr.log') { throw 'Local chat stderr capture is missing.' }
+          if ($scriptText -notmatch "'-lv', '5'") { throw 'Local chat startup verbosity level 5 is missing.' }
+          if ($scriptText -notmatch "'-fit', 'off'") { throw 'Local chat automatic memory fitting must be disabled for the CPU-only Windows smoke test.' }
+          if ($scriptText -notmatch "'--parallel', '1'") { throw 'Local chat smoke test must use one deterministic server slot.' }
+          if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must use non-mmap model loading.' }
+          if ($scriptText -notmatch 'GMP_WER_DIAGNOSTICS_V1' -or $scriptText -notmatch 'GMP_WER_EVENT_DIAGNOSTICS_V1' -or $scriptText -notmatch 'Get-WinEvent') { throw 'Local chat Windows crash-diagnostics hooks are missing.' }
+          if ($scriptText -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $scriptText -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $scriptText -notmatch "'-x'" -or $scriptText -notmatch 'GMP_PROCDUMP_REPORT_V1') { throw 'Local chat ProcDump exception-capture hooks are missing.' }
+          if ($scriptText -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $scriptText -notmatch 'MultiThreadedDLL' -or $scriptText -notmatch 'compile_commands.json' -or $scriptText -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $scriptText -notmatch 'FAST_FAIL_INVALID_ARG' -or $scriptText -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $scriptText -notmatch 'llamaPdbFiles') { throw 'Local chat native dump parser or private PDB generation is missing.' }
+          if ($scriptText -notmatch "'--load-mode', 'none'") { throw 'Local chat smoke test must avoid memory-mapped model loading on Windows.' }
+          if (-not $scriptText.Contains('Server version: $($chatVersionOutput.Trim())')) { throw 'Local chat diagnostics must include the exact server version.' }
+          if ($scriptText -notmatch "crispembed-server") { throw 'CrispEmbed server build target is missing.' }
+          if ($scriptText -match 'api\.github\.com/repos/tesseract-ocr/tessdata_fast/commits') { throw 'Tesseract language-data bootstrap must not depend on GitHub REST API commit lookup.' }
+          if ($scriptText -notmatch 'raw\.githubusercontent\.com/tesseract-ocr/tessdata_fast/main') { throw 'Direct tessdata_fast raw download fallback is missing.' }
+          if ($scriptText -notmatch "reset', '--hard', 'HEAD") { throw 'Bootstrap must reset cached tracked source edits before checkout.' }
+          if ($scriptText -notmatch "checkout', '--force', '--detach', 'FETCH_HEAD") { throw 'Bootstrap must force-detach checkout of the fetched pinned commit.' }
+          if ($scriptText -notmatch 'gmp-build-signature') { throw 'Build cache provenance signature is missing.' }
+          $workflowText = Get-Content -LiteralPath (Join-Path $sourceRoot '.github/workflows/build.yml') -Raw
+          if ($workflowText -notmatch 'GMP_QWEN_LLVM_SYMBOLIZER_FALLBACK_V1') { throw 'Native Qwen crash diagnostics must include the LLVM PDB symbolizer fallback.' }
+          Write-Host 'Offline llama + CrispEmbed bootstrap revision and checkout/cache invariants passed.' -ForegroundColor Green
+
+      - name: Run source and migration tests before downloading large runtimes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          Set-Location -LiteralPath $sourceRoot
+          python scripts/run-python-tests.py
+
+      # Restore any completed stage from earlier runs. A cache is saved after
+      # every stage so the next run resumes instead of starting from zero.
+      - name: Restore offline runtime stage cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ steps.source.outputs.source_root }}/runtime
+            ${{ runner.temp }}/gmp-offline-runtime
+          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-bootstrap
+          restore-keys: |
+            gmp-offline-runtime-
+
+      - name: Prepare offline OCR (Tesseract) runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          Set-Location -LiteralPath $sourceRoot
+          ./scripts/prepare-offline-runtime.ps1 -Stage Tesseract -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
+
+      - name: Save Tesseract stage cache
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.source.outputs.source_root }}/runtime
+            ${{ runner.temp }}/gmp-offline-runtime
+          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-tesseract
+
+      - name: Prepare Poppler PDF runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          Set-Location -LiteralPath $sourceRoot
+          ./scripts/prepare-offline-runtime.ps1 -Stage Poppler -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
+
+      - name: Save Poppler stage cache
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.source.outputs.source_root }}/runtime
+            ${{ runner.temp }}/gmp-offline-runtime
+          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-poppler
+
+      - name: Prepare llama.cpp local inference runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          Set-Location -LiteralPath $sourceRoot
+          ./scripts/prepare-offline-runtime.ps1 -Stage Llama -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
+
+      - name: Save llama.cpp stage cache
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.source.outputs.source_root }}/runtime
+            ${{ runner.temp }}/gmp-offline-runtime
+          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-llama
+
+      - name: Build CrispEmbed E5 runtime and download multilingual E5 model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          Set-Location -LiteralPath $sourceRoot
+          ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
+
+      - name: Save embedding stage cache
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.source.outputs.source_root }}/runtime
+            ${{ runner.temp }}/gmp-offline-runtime
+          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-embedding
+
+      - name: Verify offline runtimes and write provenance manifest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          Set-Location -LiteralPath $sourceRoot
+          ./scripts/prepare-offline-runtime.ps1 -Stage All -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
+
+      - name: Save completed offline runtime cache
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.source.outputs.source_root }}/runtime
+            ${{ runner.temp }}/gmp-offline-runtime
+          key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-complete
+
+      - name: Build, run tests and package Windows x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'scripts/build-windows.ps1'))) {
+            throw "Build script missing from selected source root: $sourceRoot"
+          }
+          Set-Location -LiteralPath $sourceRoot
+          ./scripts/build-windows.ps1 -Configuration Release -Runtime win-x64
+
+      - name: Preserve native Qwen crash analysis inputs
+        if: failure()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $diagnosticRoot = Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime/native-debug'
+          New-Item -ItemType Directory -Force -Path $diagnosticRoot | Out-Null
+          $runtimeLlm = Join-Path $sourceRoot 'runtime/llm'
+          if (Test-Path -LiteralPath $runtimeLlm -PathType Container) {
+            Get-ChildItem -LiteralPath $runtimeLlm -Filter '*.dll' -File -ErrorAction SilentlyContinue | Copy-Item -Destination $diagnosticRoot -Force
+            $serverBinary = Join-Path $runtimeLlm 'llama-server.exe'
+            if (Test-Path -LiteralPath $serverBinary -PathType Leaf) { Copy-Item -LiteralPath $serverBinary -Destination $diagnosticRoot -Force }
+            $symbols = Join-Path $runtimeLlm 'symbols'
+            if (Test-Path -LiteralPath $symbols -PathType Container) {
+              $symbolTarget = Join-Path $diagnosticRoot 'symbols'
+              New-Item -ItemType Directory -Force -Path $symbolTarget | Out-Null
+              Get-ChildItem -LiteralPath $symbols -Filter '*.pdb' -File -ErrorAction SilentlyContinue | Copy-Item -Destination $symbolTarget -Force
+            }
+          }
+          $dump = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime/wer-dumps') -Filter '*.dmp' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $debuggerCandidates = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Debuggers/x64/cdb.exe'),
+            (Join-Path $env:ProgramFiles 'Windows Kits/10/Debuggers/x64/cdb.exe')
+          )
+          $cdb = $debuggerCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if ($dump -and $cdb) {
+            $analysisLog = Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime/local-chat-cdb-analysis.txt'
+            $symbolPath = "srv*$env:RUNNER_TEMP/gmp-symbol-cache*https://msdl.microsoft.com/download/symbols;$diagnosticRoot;$diagnosticRoot/symbols"
+            & $cdb -z $dump.FullName -y $symbolPath -logo $analysisLog -c '!analyze -v; .exr -1; .ecxr; kb 50; q'
+            Write-Host "WinDbg analysis exit code: $LASTEXITCODE"
+          } elseif ($dump) {
+            'cdb.exe was not present on this hosted runner; minidump exception metadata is included in the runtime diagnostics log.' | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime/local-chat-cdb-analysis.txt') -Encoding UTF8
+          }
+          if ($dump -and -not $cdb) {
+            # GMP_QWEN_LLVM_SYMBOLIZER_FALLBACK_V1
+            $analysisLog = Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime/local-chat-cdb-analysis.txt'
+            $symbolizerCandidates = @(
+              (Join-Path $env:ProgramFiles 'LLVM/bin/llvm-symbolizer.exe'),
+              (Join-Path $env:ProgramFiles 'Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/llvm-symbolizer.exe'),
+              (Join-Path \${env:ProgramFiles(x86)} 'Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/llvm-symbolizer.exe')
+            )
+            $symbolizer = $symbolizerCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            if ($symbolizer) {
+              $fs = $null
+              $br = $null
+              try {
+                $fs = [IO.File]::OpenRead($dump.FullName)
+                $br = [IO.BinaryReader]::new($fs)
+                if ($br.ReadUInt32() -ne 0x504D444D) { throw 'Invalid minidump signature.' }
+                $fs.Position = 8
+                $streamCount = $br.ReadUInt32()
+                $directoryRva = $br.ReadUInt32()
+                $exceptionRva = [long]0
+                $moduleRva = [long]0
+                for ($i = 0; $i -lt $streamCount; $i++) {
+                  $fs.Position = $directoryRva + ($i * 12)
+                  $type = $br.ReadUInt32()
+                  [void]$br.ReadUInt32()
+                  $rva = $br.ReadUInt32()
+                  if ($type -eq 6) { $exceptionRva = $rva }
+                  if ($type -eq 4) { $moduleRva = $rva }
+                }
+                if ($exceptionRva -le 0 -or $moduleRva -le 0) { throw 'Minidump is missing exception or module stream.' }
+                $fs.Position = $exceptionRva + 8
+                $exceptionCode = $br.ReadUInt32()
+                [void]$br.ReadUInt32()
+                [void]$br.ReadUInt64()
+                $faultAddress = $br.ReadUInt64()
+                $parameterCount = $br.ReadUInt32()
+                [void]$br.ReadUInt32()
+                $parameter0 = if ($parameterCount -gt 0) { $br.ReadUInt64() } else { [UInt64]0 }
+                $fs.Position = $moduleRva
+                $moduleCount = $br.ReadUInt32()
+                $faultModule = $null
+                $faultOffset = [UInt64]0
+                for ($i = 0; $i -lt $moduleCount; $i++) {
+                  $entry = $moduleRva + 4 + ($i * 108)
+                  $fs.Position = $entry
+                  $moduleBase = $br.ReadUInt64()
+                  $moduleSize = $br.ReadUInt32()
+                  $fs.Position = $entry + 20
+                  $nameRva = $br.ReadUInt32()
+                  if ($faultAddress -ge $moduleBase -and $faultAddress -lt ($moduleBase + $moduleSize)) {
+                    $fs.Position = $nameRva
+                    $nameBytes = $br.ReadUInt32()
+                    $faultModule = [Text.Encoding]::Unicode.GetString($br.ReadBytes([int]$nameBytes))
+                    $faultOffset = $faultAddress - $moduleBase
+                    break
+                  }
+                }
+                if (-not $faultModule) { throw ('Could not map fault address 0x{0:X} to a loaded module.' -f $faultAddress) }
+                $moduleLeaf = Split-Path -Path $faultModule -Leaf
+                $moduleCopy = Join-Path $diagnosticRoot $moduleLeaf
+                $pdbLeaf = [IO.Path]::GetFileNameWithoutExtension($moduleLeaf) + '.pdb'
+                $pdb = Get-ChildItem -LiteralPath (Join-Path $diagnosticRoot 'symbols') -Filter $pdbLeaf -File -ErrorAction SilentlyContinue | Select-Object -First 1
+                ('Exception=0x{0:X8}; Parameter0={1}; Module={2}; Offset=0x{3:X}' -f $exceptionCode,$parameter0,$faultModule,$faultOffset) | Set-Content -LiteralPath $analysisLog -Encoding UTF8
+                if ($pdb -and (Test-Path -LiteralPath $moduleCopy -PathType Leaf)) {
+                  ([Environment]::NewLine + '--- LLVM PDB symbolization ---') | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+                  & $symbolizer "--obj=$moduleCopy" "--pdb=$($pdb.FullName)" '--verbose' ('0x{0:X}' -f $faultOffset) 2>&1 | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+                  "llvm-symbolizer exit code: $LASTEXITCODE" | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+                } else {
+                  "Matching private PDB or module image missing: $pdbLeaf / $moduleLeaf" | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+                }
+              } catch {
+                "LLVM symbolization fallback failed: $($_.Exception.Message)" | Add-Content -LiteralPath $analysisLog -Encoding UTF8
+              } finally {
+                if ($br) { $br.Dispose() } elseif ($fs) { $fs.Dispose() }
+              }
+            } else {
+              'Neither cdb.exe nor llvm-symbolizer.exe was present; the minidump, private PDBs and module images are preserved for offline analysis.' | Set-Content -LiteralPath $analysisLog -Encoding UTF8
+            }
+          }
+      - name: Upload offline-runtime smoke diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GMP-NextGen-runtime-smoke-diagnostics
+          path: |
+            ${{ runner.temp }}/gmp-offline-runtime/*.log
+            ${{ runner.temp }}/gmp-offline-runtime/local-chat-crash-events.txt
+            ${{ runner.temp }}/gmp-offline-runtime/local-chat-wer-setup.log
+            ${{ runner.temp }}/gmp-offline-runtime/wer-dumps/*.dmp
+            ${{ runner.temp }}/gmp-offline-runtime/local-chat-cdb-analysis.txt
+            ${{ runner.temp }}/gmp-offline-runtime/native-debug/**
+            ${{ steps.source.outputs.source_root }}/runtime/embedding/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Windows x64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: GMP-NextGen-Windows-x64
+          path: |
+            ${{ steps.source.outputs.source_root }}/artifacts/GMP-NextGen-win-x64.zip
+            ${{ steps.source.outputs.source_root }}/artifacts/GMP-NextGen-win-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+ -or $migrationText -notmatch '\bModelBuilder\b') { throw 'EF Core ModelBuilder namespace import repair is missing from LocalSemanticIndex migration.' }
+          if ($patchedScript -notmatch 'GMP_QWEN_NO_THINK_V12' -or $patchedScript -notmatch '/no_think' -or $patchedScript -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $patchedScript -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL' -or $patchedScript -notmatch 'CMAKE_EXPORT_COMPILE_COMMANDS=ON' -or $patchedScript -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedScript -notmatch 'CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedScript -notmatch 'dynamiccrt-ui-off-v5') { throw 'Explicit shared dynamic-CRT flags and cache invalidation are missing from the patched source ZIP.' }
+          if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
+          if ($patchedScript -notmatch '/health/ready' -or $patchedScript -notmatch '/v1/embeddings') { throw 'CrispEmbed health/embedding API checks are incomplete.' }
+          if ($patchedScript -notmatch [regex]::Escape("'--parallel', '1'") -or $patchedScript -notmatch [regex]::Escape("'--load-mode', 'none'")) { throw 'Qwen CPU smoke startup flags are incomplete.' }
+          if ($patchedScript -notmatch 'GMP_WER_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_WER_EVENT_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'Get-WinEvent') { throw 'Windows WER crash-diagnostics patch is incomplete.' }
+          if ($patchedScript -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedScript -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedScript -notmatch "'-x'" -or $patchedScript -notmatch 'GMP_PROCDUMP_REPORT_V1' -or $patchedScript -notmatch 'Get-AuthenticodeSignature') { throw 'Verified ProcDump native-crash capture patch is incomplete.' }
+          if ($patchedScript -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedScript -notmatch 'FAST_FAIL_INVALID_ARG' -or $patchedScript -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedScript -notmatch 'llamaPdbFiles' -or $patchedScript -notmatch 'unavailable from process wrapper') { throw 'Qwen native dump decoding, private symbols, or process-exit diagnostics are incomplete.' }
+          $patchedTests = Get-Content -LiteralPath (Join-Path $sourceRoot 'tests_build_pipeline.py') -Raw
+          if ($patchedTests -notmatch 'GMP_QWEN_NO_THINK_V12' -or $patchedTests -notmatch '/no_think' -or $patchedTests -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $patchedTests -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL' -or $patchedTests -notmatch 'GMP_QWEN_CRT_RUNTIME_VERIFY_V11' -or $patchedTests -notmatch 'MultiThreadedDLL' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedTests -notmatch 'CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedTests -notmatch 'dynamiccrt-ui-off-v5') { throw 'Source ZIP regression tests do not cover the shared-CRT ABI fix.' }
+          $expectedChatFlagAssertion = 'self.assertIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", chat_args)'
+          $expectedEmbeddingFlagAssertion = 'self.assertNotIn("' + "'" + '--load-mode' + "'" + ', ' + "'" + 'none' + "'" + '", embedding_smoke)'
+          if (-not $patchedTests.Contains($expectedChatFlagAssertion) -or -not $patchedTests.Contains($expectedEmbeddingFlagAssertion)) { throw 'Source ZIP regression test was not synchronized with Qwen/E5 argument separation.' }
+          if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
+          Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
+
+      - name: Package patched v12.4 source archive
+        if: success() && steps.source.outputs.source_root != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip'
+          if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+          $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$archivePath.sha256" -Value "$hash  $(Split-Path -Leaf $archivePath)" -Encoding ascii
+          Write-Host "Created patched source archive: $archivePath"
+          Write-Host "SHA-256: $hash"
+
+      - name: Upload patched v12.4 source archive
+        if: success() && steps.source.outputs.source_root != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: GMP-NextGen-Source-v12.4
+          path: |
+            ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip.sha256
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Validate PowerShell script syntax
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $scripts = Get-ChildItem -LiteralPath $sourceRoot -Filter '*.ps1' -File -Recurse
+          if (-not $scripts) { throw "No PowerShell scripts found under: $sourceRoot" }
+          $parseFailures = @()
+          foreach ($scriptFile in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $scriptFile.FullName,
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            foreach ($parseError in $parseErrors) {
+              $parseFailures += "{0}:{1}:{2}: {3}" -f $scriptFile.FullName, $parseError.Extent.StartLineNumber, $parseError.Extent.StartColumnNumber, $parseError.Message
+            }
+          }
+          if ($parseFailures.Count -gt 0) {
+            $parseFailures | ForEach-Object { Write-Error $_ }
+            throw "PowerShell syntax validation failed for $($parseFailures.Count) error(s)."
+          }
+          Write-Host "PowerShell syntax validation passed for $($scripts.Count) script(s)." -ForegroundColor Green
+
+      - name: Validate offline llama bootstrap revision and safety invariants
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $scriptPath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
+          $scriptText = Get-Content -LiteralPath $scriptPath -Raw
+          if ($scriptText -notmatch [regex]::Escape('2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') -or -not (Test-Path -LiteralPath (Join-Path $sourceRoot 'runtime/runtime-assets.contract.json') -PathType Leaf)) { throw 'Offline runtime contract snapshot or bootstrap revision marker is missing.' }
           if ($scriptText -notmatch 'GMP_QWEN_NO_THINK_V12' -or $scriptText -notmatch '/no_think' -or $scriptText -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $scriptText -notmatch 'GMP_QWEN_CRT_RUNTIME_VERIFY_V11' -or $scriptText -notmatch 'cmakeCacheText.Contains' -or $scriptText -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL' -or $scriptText -notmatch 'CMAKE_EXPORT_COMPILE_COMMANDS=ON' -or $scriptText -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD' -or $scriptText -notmatch 'CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD' -or $scriptText -notmatch 'dynamiccrt-ui-off-v5') { throw 'Uniform dynamic-CRT (/MD) configuration and cache invalidation are missing.' }
           if ($scriptText -match 'huggingface\.co/api/models') { throw 'Offline E5 bootstrap must not call Hugging Face model API.' }
           if ($scriptText -notmatch '0a34067a40f25d3149b36885faa62bee0e5284d0f9edc102acfc00e115d953e8') { throw 'Pinned cstr E5 Q8_0 SHA-256 is missing.' }
