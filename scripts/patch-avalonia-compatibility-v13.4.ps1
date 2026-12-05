@@ -253,8 +253,8 @@ Set-TextFile $semanticPath $semanticText
 
 $docxIntegrityPath = Join-Path $SourceRoot 'GMP.Data/Services/DocxOutputIntegrityValidator.cs'
 $docxIntegrityText = [IO.File]::ReadAllText($docxIntegrityPath)
-$docxIntegrityText = [regex]::Replace($docxIntegrityText, '(\.Where\(value => !string\.IsNullOrWhiteSpace\(value\)\))(\s*\.ToHashSet\(StringComparer\.Ordinal\);)', '$1.Select(value => value!)$2')
-if ($docxIntegrityText -notmatch 'Select\(value => value!\)') { throw 'DOCX style reference nullability repair failed.' }
+$docxIntegrityText = [regex]::Replace($docxIntegrityText, '(\.Select\(element => \(string\?\)element\.Attribute\(WordprocessingNamespace \+ "val"\)\)\s+\.Where\(value => !string\.IsNullOrWhiteSpace\(value\)\))', '$1.Select(value => value!)')
+if (-not $docxIntegrityText.Contains('Select(value => value!)')) { throw 'DOCX style reference nullability repair failed.' }
 Set-TextFile $docxIntegrityPath $docxIntegrityText
 
 $assistantContextPath = Join-Path $SourceRoot 'GMP.Data/Services/LocalAssistantContextService.cs'
