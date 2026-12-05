@@ -559,7 +559,7 @@ jobs:
 
       - name: Upload patched v13.3 source archive
         if: success() && steps.source.outputs.source_root != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: GMP-NextGen-Source-v13.3
           path: |
@@ -654,7 +654,7 @@ jobs:
       # Restore any completed stage from earlier runs. A cache is saved after
       # every stage so the next run resumes instead of starting from zero.
       - name: Restore offline runtime stage cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             ${{ steps.source.outputs.source_root }}/runtime
@@ -672,7 +672,7 @@ jobs:
           ./scripts/prepare-offline-runtime.ps1 -Stage Tesseract -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
 
       - name: Save Tesseract stage cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ${{ steps.source.outputs.source_root }}/runtime
@@ -688,7 +688,7 @@ jobs:
           ./scripts/prepare-offline-runtime.ps1 -Stage Poppler -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
 
       - name: Save Poppler stage cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ${{ steps.source.outputs.source_root }}/runtime
@@ -704,7 +704,7 @@ jobs:
           ./scripts/prepare-offline-runtime.ps1 -Stage Llama -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
 
       - name: Save llama.cpp stage cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ${{ steps.source.outputs.source_root }}/runtime
@@ -720,7 +720,7 @@ jobs:
           ./scripts/prepare-offline-runtime.ps1 -Stage Embedding -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
 
       - name: Save embedding stage cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ${{ steps.source.outputs.source_root }}/runtime
@@ -736,7 +736,7 @@ jobs:
           ./scripts/prepare-offline-runtime.ps1 -Stage All -WorkDirectory (Join-Path $env:RUNNER_TEMP 'gmp-offline-runtime')
 
       - name: Save completed offline runtime cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ${{ steps.source.outputs.source_root }}/runtime
@@ -869,7 +869,7 @@ jobs:
           }
       - name: Upload offline-runtime smoke diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: GMP-NextGen-runtime-smoke-diagnostics
           path: |
@@ -884,7 +884,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Windows x64 package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: GMP-NextGen-Windows-x64
           path: |
