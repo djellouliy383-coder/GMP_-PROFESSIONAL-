@@ -31,7 +31,7 @@ $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
-$newRevision = '2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4'
+$newRevision = '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5'
 $knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-v12.2') -or $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3') -or $text.Contains('2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
 $needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains('2026-12-04-qwen-no-think-chat-response-fix-v12.0') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-v12.2') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3') -and -not $text.Contains('2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4') -and -not $text.Contains($newRevision)
@@ -1167,26 +1167,18 @@ Write-Host 'Verified C# source repairs: localization dictionary, payment templat
 
 
 # GMP_EFCORE_MODELBUILDER_NAMESPACE_FIX_V12_5
-# The migration overrides ModelBuilder but the source ZIP omitted its EF Core namespace import.
 $migrationPath = Join-Path $SourceRoot 'GMP.Data/Migrations/202611120009_LocalSemanticIndex.cs'
 if (-not (Test-Path -LiteralPath $migrationPath -PathType Leaf)) { throw "Local semantic-index migration is missing: $migrationPath" }
 $migrationText = Get-Content -LiteralPath $migrationPath -Raw -Encoding UTF8
-if ($migrationText -notmatch '\bModelBuilder\b') { throw 'Expected ModelBuilder reference was not found in LocalSemanticIndex migration.' }
-if ($migrationText -notmatch '(?m)^\s*using\s+Microsoft\.EntityFrameworkCore\s*;') {
-    $namespaceMatch = [regex]::Match($migrationText, '(?m)^namespace\s+')
-    if (-not $namespaceMatch.Success) { throw 'Could not locate namespace declaration in LocalSemanticIndex migration.' }
-    $migrationText = $migrationText.Insert($namespaceMatch.Index, 'using Microsoft.EntityFrameworkCore;' + [Environment]::NewLine)
+if (-not $migrationText.Contains('ModelBuilder')) { throw 'Expected ModelBuilder reference was not found in LocalSemanticIndex migration.' }
+if (-not $migrationText.Contains('using Microsoft.EntityFrameworkCore;')) {
+    $namespaceIndex = $migrationText.IndexOf('namespace ')
+    if ($namespaceIndex -lt 0) { throw 'Could not locate namespace declaration in LocalSemanticIndex migration.' }
+    $migrationText = $migrationText.Insert($namespaceIndex, 'using Microsoft.EntityFrameworkCore;' + [Environment]::NewLine)
     Set-Content -LiteralPath $migrationPath -Value $migrationText -Encoding UTF8 -NoNewline
 }
 $migrationText = Get-Content -LiteralPath $migrationPath -Raw -Encoding UTF8
-if ($migrationText -notmatch '(?m)^using Microsoft\.EntityFrameworkCore;\r?
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, shared-CRT fix, and immutable runtime-contract snapshot; synchronized source archive.' -ForegroundColor Green
- -or $migrationText -notmatch '\bModelBuilder\b') {
-    throw 'EF Core ModelBuilder namespace import could not be verified in LocalSemanticIndex migration.'
-}
+if (-not $migrationText.Contains('using Microsoft.EntityFrameworkCore;') -or -not $migrationText.Contains('ModelBuilder')) { throw 'EF Core ModelBuilder namespace import could not be verified.' }
 Write-Host 'Verified EF Core ModelBuilder namespace import in LocalSemanticIndex migration.' -ForegroundColor Green
 
 
