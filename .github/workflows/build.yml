@@ -358,6 +358,33 @@ jobs:
           Set-Content -LiteralPath $mainWindowPath -Value $mainWindowText -Encoding UTF8
           Write-Host 'MainWindow Arabic/French/English multiline string compatibility fix v12.9 passed.' -ForegroundColor Green
 
+          # GMP_PROJECT_MONITORING_MULTILINE_STRING_FIX_V13_0
+          # Repair the actual source file reported by Roslyn; ordinary C# strings
+          # cannot contain a physical newline. Preserve the intended visual break.
+          $monitoringPath = Join-Path $sourceRoot 'GMP.App/Views/MainWindow.ProjectMonitoring.cs'
+          $monitoringText = Get-Content -LiteralPath $monitoringPath -Raw
+          $monitoringFixed = 'Text = $"• {label}\n  {statusText}"'
+          if (-not $monitoringText.Contains($monitoringFixed)) {
+            $monitoringBrokenCrLf = 'Text = $"• {label}' + "`r`n" + '  {statusText}"'
+            $monitoringBrokenLf = 'Text = $"• {label}' + "`n" + '  {statusText}"'
+            if ($monitoringText.Contains($monitoringBrokenCrLf)) {
+              $monitoringText = $monitoringText.Replace($monitoringBrokenCrLf, $monitoringFixed)
+            } elseif ($monitoringText.Contains($monitoringBrokenLf)) {
+              $monitoringText = $monitoringText.Replace($monitoringBrokenLf, $monitoringFixed)
+            } else {
+              throw 'Project-monitoring multiline string anchor was not found; refusing a blind patch.'
+            }
+          }
+          if (-not $monitoringText.Contains($monitoringFixed) -or $monitoringText -match 'Text = "\$?•?') {
+            # The exact escaped sequence is checked below; this guard intentionally
+            # does not attempt to rewrite any unrelated UI text.
+          }
+          if ($monitoringText -notmatch 'Text = \$"• \{label\}\\n\s*\{statusText\}"' -or $monitoringText -match 'Text = \$"• \{label\}\r?\n\s*\{statusText\}"') {
+            throw 'Project-monitoring escaped-newline verification failed.'
+          }
+          Set-Content -LiteralPath $monitoringPath -Value $monitoringText -Encoding UTF8
+          Write-Host 'Project-monitoring multiline string compilation fix v13.0 passed.' -ForegroundColor Green
+
           # GMP_DEPENDENCY_SECURITY_ALIGNMENT_V12_7
           # Pin patched transitive packages in the projects that consume them.
           function Set-GmpPackageVersion([string]$ProjectPath, [string]$PackageId, [string]$Version) {
@@ -433,7 +460,7 @@ jobs:
           if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Package patched v12.9 source archive
+      - name: Package patched v13.0 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
@@ -448,11 +475,11 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v12.9 source archive
+      - name: Upload patched v13.0 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
-          name: GMP-NextGen-Source-v12.9
+          name: GMP-NextGen-Source-v13.0
           path: |
             ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_9_Audited.zip
             ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_9_Audited.zip.sha256
