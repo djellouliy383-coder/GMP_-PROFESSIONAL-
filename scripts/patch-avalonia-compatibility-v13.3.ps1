@@ -15,10 +15,12 @@ function Set-TextFile([string]$Path, [string]$Text) {
 }
 
 function Replace-Required([string]$Path, [string]$Old, [string]$New, [string]$Description) {
-    $text = [IO.File]::ReadAllText($Path)
-    if ($text.Contains($New)) { return }
-    if (-not $text.Contains($Old)) { throw "Required source anchor not found: $Description ($Path)" }
-    $text = $text.Replace($Old, $New)
+    $text = [IO.File]::ReadAllText($Path) -replace "`r`n", "`n"
+    $oldNormalized = $Old -replace "`r`n", "`n"
+    $newNormalized = $New -replace "`r`n", "`n"
+    if ($text.Contains($newNormalized)) { return }
+    if (-not $text.Contains($oldNormalized)) { throw "Required source anchor not found: $Description ($Path)" }
+    $text = $text.Replace($oldNormalized, $newNormalized)
     Set-TextFile $Path $text
 }
 
@@ -138,5 +140,10 @@ if ($factoryVerify -notmatch 'Task<GmpDbContext> CreateDbContextAsync' -or
     $catalogueVerify -match '_grid\.Items\.Count' -or
     $monitoringVerify -match '\bU\(') {
     throw 'One or more C# / Avalonia compatibility invariants failed.'
+}
+$provenancePath = Join-Path $SourceRoot 'scripts/patch-avalonia-compatibility-v13.3.ps1'
+$scriptPath = [IO.Path]::GetFullPath($PSCommandPath)
+if ([IO.Path]::GetFullPath($provenancePath) -ne $scriptPath) {
+    Copy-Item -LiteralPath $scriptPath -Destination $provenancePath -Force
 }
 Write-Host 'GMP Avalonia/C# compatibility repair v13.3 passed.' -ForegroundColor Green
