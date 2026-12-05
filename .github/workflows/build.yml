@@ -224,22 +224,16 @@ jobs:
           $methodStart = $specText.IndexOf($typeMethod, [StringComparison]::Ordinal)
           if ($methodStart -lt 0) { throw 'BuildTypeSpecificClauses method signature was not found.' }
           $methodTail = $specText.Substring($methodStart)
-          $oldMethodHeader = @'
-          const string missing = "[يستكمل من وثائق المصلحة المتعاقدة المعتمدة]";
-                  const string confirmation = " هذه قائمة استكمال وليست مواصفة مفروضة؛ لا تعتمد إلا بعد إدخال البيانات من الدراسة أو الوثائق الفنية المعتمدة.";
-'@
-          $newMethodHeader = @'
-          const string missing = "[يستكمل من وثائق المصلحة المتعاقدة المعتمدة]";
-                  string Input(string? value) => string.IsNullOrWhiteSpace(value) ? missing : value.Trim();
-                  const string confirmation = " هذه قائمة استكمال وليست مواصفة مفروضة؛ لا تعتمد إلا بعد إدخال البيانات من الدراسة أو الوثائق الفنية المعتمدة.";
-'@
-          if (-not $methodTail.Contains($oldMethodHeader)) {
-            if (-not $methodTail.Contains('string Input(string? value) => string.IsNullOrWhiteSpace(value) ? missing : value.Trim();')) {
-              throw 'Expected BuildTypeSpecificClauses header was not found; refusing an unsafe textual patch.'
-            }
-          } else {
-            $methodTail = $methodTail.Replace($oldMethodHeader, $newMethodHeader)
-            $specText = $specText.Substring(0, $methodStart) + $methodTail
+          $inputHelper = 'string Input(string? value) => string.IsNullOrWhiteSpace(value) ? missing : value.Trim();'
+          $confirmationToken = 'const string confirmation ='
+          $confirmationIndex = $specText.IndexOf($confirmationToken, $methodStart, [StringComparison]::Ordinal)
+          if ($confirmationIndex -lt 0) { throw 'BuildTypeSpecificClauses confirmation declaration was not found.' }
+          $lineStart = $specText.LastIndexOf("`n", $confirmationIndex)
+          if ($lineStart -lt 0) { $lineStart = 0 } else { $lineStart++ }
+          $linePrefix = $specText.Substring($lineStart, $confirmationIndex - $lineStart)
+          $indent = [regex]::Match($linePrefix, '^\\s*').Value
+          if (-not $specText.Substring($methodStart).StartsWith($inputHelper, [StringComparison]::Ordinal) -and -not $specText.Substring($methodStart).Contains($inputHelper)) {
+            $specText = $specText.Insert($lineStart, $indent + $inputHelper + "`r`n")
             Set-Content -LiteralPath $specPath -Value $specText -Encoding UTF8
           }
           $semanticVerify = Get-Content -LiteralPath $semanticPath -Raw
