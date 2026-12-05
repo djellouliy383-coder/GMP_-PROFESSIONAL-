@@ -561,7 +561,10 @@ foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','compon
     $manifestStart = $prepareRuntimeText.IndexOf('$manifest = [ordered]@{')
     if ($manifestStart -lt 0) { throw 'Runtime provenance manifest start disappeared during patch.' }
     $manifestTail = $prepareRuntimeText.Substring($manifestStart)
-    $manifestCloseMatch = [regex]::Match($manifestTail, '(?m)^[ \t]{0,4}\}[ \t]*
+    $manifestCloseMatch = [regex]::Match($manifestTail, "(?m)^[ ]{0,4}[}][ ]*$")
+    if (-not $manifestCloseMatch.Success) { throw 'Runtime provenance manifest closing brace was not found at the hashtable indentation.' }
+    $manifestClose = $manifestStart + $manifestCloseMatch.Index
+    $manifestBody = $prepareRuntimeText.Substring($manifestStart, $manifestClose - $manifestStart)
     $embeddingKeyPattern = '(?m)^(?<indent>[ \t]*)embeddingRuntime[ \t]*=[ \t]*[^\r\n]+$'
     $embeddingKeyMatches = [regex]::Matches($manifestBody, $embeddingKeyPattern)
     if ($embeddingKeyMatches.Count -gt 1) { throw "Runtime manifest has $($embeddingKeyMatches.Count) embeddingRuntime keys before preservation; expected at most one." }
