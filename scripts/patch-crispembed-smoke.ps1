@@ -3,13 +3,23 @@ param([Parameter(Mandatory = $true)][string]$SourceRoot)
 $ErrorActionPreference = 'Stop'
 $scriptPath = Join-Path $SourceRoot 'scripts/prepare-offline-runtime.ps1'
 if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) { throw "Offline runtime script not found: $scriptPath" }
+# Snapshot the source contract before Stage Tesseract/Poppler/Llama/Embedding can replace runtime-assets.json with generated provenance.
+$contractTemplatePath = Join-Path $SourceRoot 'runtime/runtime-assets.json'
+$contractSnapshotPath = Join-Path $SourceRoot 'runtime/runtime-assets.contract.json'
+if (-not (Test-Path -LiteralPath $contractTemplatePath -PathType Leaf)) { throw "Offline runtime contract template is missing from source ZIP: $contractTemplatePath" }
+$contractTemplate = Get-Content -LiteralPath $contractTemplatePath -Raw -Encoding UTF8 | ConvertFrom-Json
+$contractPropertyNames = @($contractTemplate.PSObject.Properties | ForEach-Object { $_.Name })
+foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
+    if ($contractPropertyNames -notcontains $requiredContractProperty) { throw "Source ZIP runtime contract template is missing '$requiredContractProperty'. Available: $($contractPropertyNames -join ', ')" }
+}
+Copy-Item -LiteralPath $contractTemplatePath -Destination $contractSnapshotPath -Force
 $text = Get-Content -LiteralPath $scriptPath -Raw
 $oldRevision = '2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2'
 $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
-$newRevision = '2026-12-05-runtime-manifest-contract-preservation-v12.1'
+$newRevision = '2026-12-05-runtime-manifest-contract-snapshot-v12.2'
 $knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
 $needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains('2026-12-04-qwen-no-think-chat-response-fix-v12.0') -and -not $text.Contains($newRevision)
@@ -639,7 +649,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied Qwen no-think, runtime-manifest contract v12.1, and shared-CRT fixes; synchronized source archive.' -ForegroundColor Green
+Write-Host 'Applied Qwen no-think, runtime-manifest contract snapshot v12.2, and shared-CRT fixes; synchronized source archive.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -997,7 +1007,7 @@ if (-not $prepareRuntimeText.Contains('GMP_RUNTIME_MANIFEST_CONTRACT_V1')) {
     if (-not $prepareRuntimeText.Contains($manifestAnchor)) { throw 'Could not locate runtime provenance manifest construction.' }
     $contractLoad = @'
 # GMP_RUNTIME_MANIFEST_CONTRACT_V1
-$contractManifestPath = Join-Path $runtime 'runtime-assets.json'
+$contractManifestPath = Join-Path $runtime 'runtime-assets.contract.json'
 if (-not (Test-Path -LiteralPath $contractManifestPath -PathType Leaf)) { throw 'Offline AI runtime contract template is missing before provenance generation.' }
 $contractManifest = Get-Content -LiteralPath $contractManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
@@ -1031,6 +1041,10 @@ foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','compon
     Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
 }
 $prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
+# Existing patched source archives may already contain the contract block; always redirect it to the immutable pre-build snapshot.
+$prepareRuntimeText = $prepareRuntimeText.Replace('$contractManifestPath = Join-Path $runtime ''runtime-assets.json''', '$contractManifestPath = Join-Path $runtime ''runtime-assets.contract.json''')
+Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
+$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
 $oldContractPropertyCheck = '    if ($null -eq $contractManifest.PSObject.Properties[$requiredContractProperty]) { throw "Offline AI runtime contract is missing required property: $requiredContractProperty" }'
 $newContractPropertyCheck = '    $contractPropertyNames = @($contractManifest.PSObject.Properties | ForEach-Object { $_.Name }); if ($contractPropertyNames -notcontains $requiredContractProperty) { throw "Offline AI runtime contract at $contractManifestPath is missing required property: $requiredContractProperty. Available properties: $($contractPropertyNames -join ", ")" }'
 if ($prepareRuntimeText.Contains($oldContractPropertyCheck)) {
@@ -1040,7 +1054,7 @@ if ($prepareRuntimeText.Contains($oldContractPropertyCheck)) {
 }
 Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
 $prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
-foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
+foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','runtime-assets.contract.json','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
     if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
 }
 
@@ -1049,4 +1063,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen diagnostics, shared-CRT fix, and robust runtime-manifest contract validation; synchronized source archive.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, shared-CRT fix, and immutable runtime-contract snapshot; synchronized source archive.' -ForegroundColor Green
