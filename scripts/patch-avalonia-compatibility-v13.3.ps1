@@ -61,7 +61,8 @@ $factoryNew = @'
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(CreateDbContext());
     }
-'@.TrimEnd()
+'@
+$factoryNew = $factoryNew.TrimEnd()
 Replace-Required $factoryPath $factoryOld $factoryNew 'LocalDbContextFactory async creation method'
 
 Get-ChildItem -LiteralPath $appRoot -Filter '*.cs' -File -Recurse | ForEach-Object {
