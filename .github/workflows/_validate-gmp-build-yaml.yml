@@ -19,9 +19,8 @@ jobs:
         run: |
           set -eu
           curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/.github/workflows/build.yml" -o build.yml
-      - name: Validate GitHub Actions workflow semantics
+      - name: Install and run actionlint
         run: |
           set -eu
-          curl -fsSL https://github.com/rhysd/actionlint/releases/latest/download/actionlint_linux_amd64.tar.gz -o actionlint.tar.gz
-          tar -xzf actionlint.tar.gz actionlint
-          ./actionlint -color build.yml
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          "$(go env GOPATH)/bin/actionlint" -color build.yml
