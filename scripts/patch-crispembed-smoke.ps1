@@ -13,16 +13,28 @@ foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','compon
     if ($contractPropertyNames -notcontains $requiredContractProperty) { throw "Source ZIP runtime contract template is missing '$requiredContractProperty'. Available: $($contractPropertyNames -join ', ')" }
 }
 Copy-Item -LiteralPath $contractTemplatePath -Destination $contractSnapshotPath -Force
+# Repair the nullable variance inference error found by the Windows source test gate.
+$monitoringCalculatorPath = Join-Path $SourceRoot 'GMP.Core/Financial/ProjectMonitoringCalculator.cs'
+if (-not (Test-Path -LiteralPath $monitoringCalculatorPath -PathType Leaf)) { throw "Project monitoring calculator source is missing: $monitoringCalculatorPath" }
+$monitoringText = Get-Content -LiteralPath $monitoringCalculatorPath -Raw -Encoding UTF8
+$varianceBroken = 'var variance = physical.HasValue && planned.HasValue ? decimal.Round(physical.Value - planned.Value, 2, MidpointRounding.AwayFromZero) : null;'
+$varianceFixed = 'decimal? variance = physical.HasValue && planned.HasValue ? decimal.Round(physical.Value - planned.Value, 2, MidpointRounding.AwayFromZero) : null;'
+if ($monitoringText.Contains($varianceBroken)) {
+    $monitoringText = $monitoringText.Replace($varianceBroken, $varianceFixed)
+    Set-Content -LiteralPath $monitoringCalculatorPath -Value $monitoringText -Encoding UTF8 -NoNewline
+}
+if (-not $monitoringText.Contains($varianceFixed)) { throw 'ProjectMonitoringCalculator nullable variance compile fix could not be verified.' }
+
 $text = Get-Content -LiteralPath $scriptPath -Raw
 $oldRevision = '2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2'
 $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
-$newRevision = '2026-12-05-runtime-manifest-contract-snapshot-v12.2'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -or $text.Contains($newRevision)
+$newRevision = '2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3'
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-v12.2') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains('2026-12-04-qwen-no-think-chat-response-fix-v12.0') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains('2026-12-04-qwen-no-think-chat-response-fix-v12.0') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-v12.2') -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
