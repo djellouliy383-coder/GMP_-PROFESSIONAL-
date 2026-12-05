@@ -199,7 +199,7 @@ jobs:
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
 
-      - name: Apply and verify source compatibility, document output and dependency security overlays v12.9
+      - name: Apply and verify source compatibility, document output and dependency security overlays v13.0
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -374,10 +374,6 @@ jobs:
             } else {
               throw 'Project-monitoring multiline string anchor was not found; refusing a blind patch.'
             }
-          }
-          if (-not $monitoringText.Contains($monitoringFixed) -or $monitoringText -match 'Text = "\$?•?') {
-            # The exact escaped sequence is checked below; this guard intentionally
-            # does not attempt to rewrite any unrelated UI text.
           }
           if ($monitoringText -notmatch 'Text = \$"• \{label\}\\n\s*\{statusText\}"' -or $monitoringText -match 'Text = \$"• \{label\}\r?\n\s*\{statusText\}"') {
             throw 'Project-monitoring escaped-newline verification failed.'
