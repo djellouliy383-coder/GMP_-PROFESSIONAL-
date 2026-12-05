@@ -31,10 +31,10 @@ $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
-$newRevision = '2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3'
-$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-v12.2') -or $text.Contains($newRevision)
+$newRevision = '2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4'
+$knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -or $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-v12.2') -or $text.Contains('2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains('2026-12-04-qwen-no-think-chat-response-fix-v12.0') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-v12.2') -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains('2026-12-04-qwen-no-think-chat-response-fix-v12.0') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-preservation-v12.1') -and -not $text.Contains('2026-12-05-runtime-manifest-contract-snapshot-v12.2') -and -not $text.Contains('2026-12-05-csharp-template-and-docx-syntax-fixes-v12.4') -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
@@ -1069,6 +1069,96 @@ $prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
 foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','runtime-assets.contract.json','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
     if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
 }
+
+
+# GMP_CSHARP_SOURCE_SYNTAX_FIX_V12_4
+# Repair source ZIP corruption found by the Windows .NET compile gate.
+$localizationPath = Join-Path $SourceRoot 'GMP.Data/Services/DocumentTemplateLocalization.cs'
+if (-not (Test-Path -LiteralPath $localizationPath -PathType Leaf)) { throw "Template localization source is missing: $localizationPath" }
+$localizationText = Get-Content -LiteralPath $localizationPath -Raw -Encoding UTF8
+$brokenLocalization = @'
+            ["reservations_status"] = ("État des réserves", "Status of reservations"),
+            ,
+            ["statement_number"] = ("Numéro du décompte", "Statement number"),
+            ,
+            ,
+            ["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents")
+            ["address"] = ("Adresse", "Address"),
+'@
+$fixedLocalization = @'
+            ["reservations_status"] = ("État des réserves", "Status of reservations"),
+            ["statement_number"] = ("Numéro du décompte", "Statement number"),
+            ["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents"),
+            ["address"] = ("Adresse", "Address"),
+'@
+if ($localizationText.Contains($brokenLocalization)) {
+    $localizationText = $localizationText.Replace($brokenLocalization, $fixedLocalization)
+}
+if ($localizationText -match '(?m)^[ \t]*,[ \t]*
+if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
+    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
+}
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, shared-CRT fix, and immutable runtime-contract snapshot; synchronized source archive.' -ForegroundColor Green
+ -or -not $localizationText.Contains('["supporting_docs"] = ("Pièces justificatives jointes", "Attached supporting documents"),')) {
+    throw 'DocumentTemplateLocalization dictionary syntax repair could not be verified.'
+}
+Set-Content -LiteralPath $localizationPath -Value $localizationText -Encoding UTF8
+
+$templateServicePath = Join-Path $SourceRoot 'GMP.Data/Services/DocumentTemplateService.cs'
+if (-not (Test-Path -LiteralPath $templateServicePath -PathType Leaf)) { throw "Document template service is missing: $templateServicePath" }
+$templateServiceLines = [System.Collections.Generic.List[string]](Get-Content -LiteralPath $templateServicePath -Encoding UTF8)
+$paymentLine = -1
+for ($i = 0; $i -lt $templateServiceLines.Count; $i++) {
+    if ($templateServiceLines[$i].Contains('T("payment_statement"')) { $paymentLine = $i; break }
+}
+if ($paymentLine -lt 0) { throw 'Could not locate payment_statement template entry.' }
+if (-not $templateServiceLines[$paymentLine].TrimEnd().EndsWith(',')) {
+    $templateServiceLines[$paymentLine] = $templateServiceLines[$paymentLine].TrimEnd() + ','
+}
+if ($paymentLine + 1 -ge $templateServiceLines.Count -or -not $templateServiceLines[$paymentLine + 1].Contains('T("engineer_appointment"')) {
+    throw 'payment_statement template is not followed by engineer_appointment as expected.'
+}
+Set-Content -LiteralPath $templateServicePath -Value $templateServiceLines -Encoding UTF8
+
+$docxReaderPath = Join-Path $SourceRoot 'GMP.Data/Services/DocxLayoutProfileReader.cs'
+if (-not (Test-Path -LiteralPath $docxReaderPath -PathType Leaf)) { throw "DOCX layout reader is missing: $docxReaderPath" }
+$docxReaderText = Get-Content -LiteralPath $docxReaderPath -Raw -Encoding UTF8
+$docxReaderText = $docxReaderText.Replace('.Where(r => !string.IsNullOrEmpty(r.Text)).ToArray()))).ToArray();', '.Where(r => !string.IsNullOrEmpty(r.Text)).ToArray())).ToArray();')
+$tablesStart = $docxReaderText.IndexOf('        var tables = body.Elements(W + "tbl")')
+$sectionsStart = $docxReaderText.IndexOf('        var sections = body.Elements(W + "sectPr")', $tablesStart)
+if ($tablesStart -lt 0 -or $sectionsStart -le $tablesStart) { throw 'Could not locate DOCX table projection boundaries.' }
+if (-not $docxReaderText.Substring($tablesStart, $sectionsStart - $tablesStart).Contains('var cells = row.Elements(W + "tc")')) {
+    $tableProjection = @'
+        var tables = body.Elements(W + "tbl").Select((table, index) => new DocxTableLayout(
+            index,
+            table.Element(W + "tblPr")?.Element(W + "tblW")?.Attribute(W + "w")?.Value,
+            table.Element(W + "tblPr")?.Element(W + "tblW")?.Attribute(W + "type")?.Value,
+            table.Element(W + "tblGrid")?.Elements(W + "gridCol")
+                .Select(c => (string?)c.Attribute(W + "w") ?? "").ToArray() ?? [],
+            table.Elements(W + "tr").Select((row, rowIndex) =>
+            {
+                var cells = row.Elements(W + "tc").Select((cell, cellIndex) => new DocxCellLayout(
+                    cellIndex,
+                    (string?)cell.Element(W + "tcPr")?.Element(W + "gridSpan")?.Attribute(W + "val"),
+                    (string?)cell.Element(W + "tcPr")?.Element(W + "vMerge")?.Attribute(W + "val"),
+                    (string?)cell.Element(W + "tcPr")?.Element(W + "tcW")?.Attribute(W + "w"),
+                    (string?)cell.Element(W + "tcPr")?.Element(W + "shd")?.Attribute(W + "fill"),
+                    string.Join(" ", cell.Descendants(W + "t").Select(t => t.Value)))).ToArray();
+                return new DocxRowLayout(
+                    rowIndex,
+                    (string?)row.Element(W + "trPr")?.Element(W + "trHeight")?.Attribute(W + "val"),
+                    row.Element(W + "trPr")?.Element(W + "tblHeader") is not null,
+                    cells);
+            }).ToArray())).ToArray();
+
+'@
+    $docxReaderText = $docxReaderText.Substring(0, $tablesStart) + $tableProjection + $docxReaderText.Substring($sectionsStart)
+}
+if (-not $docxReaderText.Contains('.Where(r => !string.IsNullOrEmpty(r.Text)).ToArray())).ToArray();') -or -not $docxReaderText.Contains('var cells = row.Elements(W + "tc")')) {
+    throw 'DOCX paragraph/table projection syntax repair could not be verified.'
+}
+Set-Content -LiteralPath $docxReaderPath -Value $docxReaderText -Encoding UTF8
+Write-Host 'Verified C# source repairs: localization dictionary, payment template separator, and DOCX layout projections.' -ForegroundColor Green
 
 
 $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
