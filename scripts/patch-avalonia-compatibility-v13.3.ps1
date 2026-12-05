@@ -68,7 +68,7 @@ Replace-Required $factoryPath $factoryOld $factoryNew 'LocalDbContextFactory asy
 Get-ChildItem -LiteralPath $appRoot -Filter '*.cs' -File -Recurse | ForEach-Object {
     $path = $_.FullName
     $text = [IO.File]::ReadAllText($path)
-    $patched = [regex]::Replace($text, '(?<![A-Za-z0-9_.])FlowDirection\.(RightToLeft|LeftToRight)', 'Avalonia.Layout.FlowDirection.$1')
+    $patched = [regex]::Replace($text, '(?<![A-Za-z0-9_.])FlowDirection\.(RightToLeft|LeftToRight)', 'Avalonia.Media.FlowDirection.$1')
     $patched = [regex]::Replace($patched, '(?<![A-Za-z0-9_.])FontWeight\.SemiBold', 'Avalonia.Media.FontWeight.SemiBold')
     if ($patched -ne $text) { Set-TextFile $path $patched }
 }
@@ -86,7 +86,7 @@ Set-TextFile $documentsPath $documentsText
 
 $aiDraftPath = Join-Path $appRoot 'Views/MainWindow.ProcurementAiDraft.cs'
 $aiDraftText = [IO.File]::ReadAllText($aiDraftPath)
-$aiDraftText = [regex]::Replace($aiDraftText, '\r?\n\s*HorizontalScrollBarVisibility = Avalonia\.Controls\.Primitives\.ScrollBarVisibility\.Auto', '')
+$aiDraftText = [regex]::Replace($aiDraftText, '\r?\n\s*(?:Vertical|Horizontal)ScrollBarVisibility = Avalonia\.Controls\.Primitives\.ScrollBarVisibility\.Auto,?', '')
 Set-TextFile $aiDraftPath $aiDraftText
 
 $cataloguePath = Join-Path $appRoot 'Views/Dialogs/ProcurementCatalogueDialog.cs'
@@ -104,7 +104,7 @@ $catalogueNew = @'
             : _allItems.Where(item => new[] { item.FamilyAr, item.FamilyFr, item.ItemAr, item.ItemFr, item.Unit, item.SpecAr, item.SpecFr }
                 .Any(value => value?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true)).ToArray();
         _grid.ItemsSource = filtered;
-        _status.Text = Text($"نتائج البحث: {filtered.Length}", $"Résultats : {filtered.Length}", $"Search results: {filtered.Length}");
+        _status.Text = Text($"نتائج البحث: {filtered.Count}", $"Résultats : {filtered.Count}", $"Search results: {filtered.Count}");
 '@
 Replace-Required $cataloguePath $catalogueOld $catalogueNew 'Avalonia DataGrid filter count'
 
@@ -115,6 +115,30 @@ if ($adminDocsText -notmatch 'AdministrativeDocumentCategories\.Select\(x => Adm
     throw 'Administrative document category projection repair failed.'
 }
 Set-TextFile $adminDocsPath $adminDocsText
+
+# DataGrid has no Items collection; retain the typed rows that were assigned as ItemsSource.
+$documentCenterPath = Join-Path $appRoot 'Views/MainWindow.Documents.cs'
+$documentCenterText = [IO.File]::ReadAllText($documentCenterPath)
+$oldDealRows = '_dealGrid.ItemsSource = deals.Select(x => new DealRow(x, _uiLanguage)).ToList();'
+$newDealRows = 'var dealRows = deals.Select(x => new DealRow(x, _uiLanguage)).ToList();' + [Environment]::NewLine + '            _dealGrid.ItemsSource = dealRows;'
+if (-not $documentCenterText.Contains($newDealRows)) {
+    if (-not $documentCenterText.Contains($oldDealRows)) { throw 'Document center deal row assignment anchor not found.' }
+    $documentCenterText = $documentCenterText.Replace($oldDealRows, $newDealRows)
+}
+$oldSelectedDeal = '_dealGrid.SelectedItem = _dealGrid.Items.Cast<DealRow>().FirstOrDefault(x => x.Id == match.Id);'
+$newSelectedDeal = '_dealGrid.SelectedItem = dealRows.FirstOrDefault(x => x.Id == match.Id);'
+if (-not $documentCenterText.Contains($newSelectedDeal)) {
+    if (-not $documentCenterText.Contains($oldSelectedDeal)) { throw 'Document center selected row anchor not found.' }
+    $documentCenterText = $documentCenterText.Replace($oldSelectedDeal, $newSelectedDeal)
+}
+Set-TextFile $documentCenterPath $documentCenterText
+
+# DealDocument stores its relative path under StoredRelativePath.
+$correspondenceAiPath = Join-Path $appRoot 'Views/MainWindow.ProjectCorrespondenceAi.cs'
+$correspondenceAiText = [IO.File]::ReadAllText($correspondenceAiPath)
+$correspondenceAiText = $correspondenceAiText.Replace('originalDocument.RelativePath', 'originalDocument.StoredRelativePath')
+if ($correspondenceAiText -notmatch 'originalDocument\.StoredRelativePath') { throw 'Correspondence AI document path repair failed.' }
+Set-TextFile $correspondenceAiPath $correspondenceAiText
 
 $monitoringPath = Join-Path $appRoot 'Views/MainWindow.ProjectMonitoring.cs'
 $monitoringText = [IO.File]::ReadAllText($monitoringPath).Replace('U("', 'Ui("')
@@ -136,8 +160,8 @@ Set-TextFile $staffWorkflowPath $staffText
 $pythonTests = Get-ChildItem -LiteralPath $SourceRoot -Filter 'tests_*.py' -File -Recurse
 foreach ($testFile in $pythonTests) {
     $testText = [IO.File]::ReadAllText($testFile.FullName)
-    $testPatched = $testText.Replace('FlowDirection.RightToLeft', 'Avalonia.Layout.FlowDirection.RightToLeft')
-    $testPatched = $testPatched.Replace('FlowDirection.LeftToRight', 'Avalonia.Layout.FlowDirection.LeftToRight')
+    $testPatched = $testText.Replace('FlowDirection.RightToLeft', 'Avalonia.Media.FlowDirection.RightToLeft')
+    $testPatched = $testPatched.Replace('FlowDirection.LeftToRight', 'Avalonia.Media.FlowDirection.LeftToRight')
     if ($testPatched -ne $testText) { Set-TextFile $testFile.FullName $testPatched }
 }
 
