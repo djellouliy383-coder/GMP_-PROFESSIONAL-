@@ -231,7 +231,7 @@ jobs:
           $lineStart = $specText.LastIndexOf("`n", $confirmationIndex)
           if ($lineStart -lt 0) { $lineStart = 0 } else { $lineStart++ }
           $linePrefix = $specText.Substring($lineStart, $confirmationIndex - $lineStart)
-          $indent = [regex]::Match($linePrefix, '^\\s*').Value
+          $indent = [regex]::Match($linePrefix, '^\s*').Value
           if (-not $specText.Substring($methodStart).StartsWith($inputHelper, [StringComparison]::Ordinal) -and -not $specText.Substring($methodStart).Contains($inputHelper)) {
             $specText = $specText.Insert($lineStart, $indent + $inputHelper + "`r`n")
             Set-Content -LiteralPath $specPath -Value $specText -Encoding UTF8
