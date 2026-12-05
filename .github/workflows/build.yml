@@ -199,7 +199,7 @@ jobs:
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
 
-      - name: Apply and verify source compatibility, document output and dependency security overlays v12.8
+      - name: Apply and verify source compatibility, document output and dependency security overlays v12.9
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -334,7 +334,29 @@ jobs:
             $specTests = $specTests.Replace($oldSpecAssertion, $newSpecAssertions)
           }
           Set-Content -LiteralPath $specTestPath -Value $specTests -Encoding UTF8
-          Write-Host 'GMP document output policy, editable financial tables and synchronized regression tests v12.8 passed.' -ForegroundColor Green
+          Write-Host 'GMP document output policy, editable financial tables and synchronized regression tests v12.9 passed.' -ForegroundColor Green
+
+          # GMP_MAINWINDOW_MULTILINE_STRING_FIX_V12_9
+          # C# ordinary quoted strings cannot contain physical line breaks.
+          # Preserve the intended line breaks as escaped newline sequences.
+          $mainWindowPath = Join-Path $sourceRoot 'GMP.App/Views/MainWindow.cs'
+          $mainWindowText = Get-Content -LiteralPath $mainWindowPath -Raw
+          $fixedNotice = '            ["تم حفظ النسخة محلياً وإنتاج بصمة SHA-256.\nحالة استخراج النص: "] = ("La copie a été enregistrée localement et son empreinte SHA-256 a été générée.\nÉtat de l’extraction du texte : ", "The copy was saved locally and its SHA-256 hash generated.\nText extraction status: "),'
+          if (-not $mainWindowText.Contains($fixedNotice)) {
+            $startMarker = '            ["تم حفظ النسخة محلياً وإنتاج بصمة SHA-256.'
+            $endMarker = 'Text extraction status: "),'
+            $startIndex = $mainWindowText.IndexOf($startMarker, [StringComparison]::Ordinal)
+            if ($startIndex -lt 0) { throw 'MainWindow multilingual notice start anchor was not found.' }
+            $endIndex = $mainWindowText.IndexOf($endMarker, $startIndex, [StringComparison]::Ordinal)
+            if ($endIndex -lt 0) { throw 'MainWindow multilingual notice end anchor was not found.' }
+            $endIndex += $endMarker.Length
+            $mainWindowText = $mainWindowText.Substring(0, $startIndex) + $fixedNotice + $mainWindowText.Substring($endIndex)
+          }
+          if (-not $mainWindowText.Contains($fixedNotice) -or $mainWindowText -match 'SHA-256\.\r?\nحالة استخراج النص') {
+            throw 'MainWindow multilingual notice escaped-newline verification failed.'
+          }
+          Set-Content -LiteralPath $mainWindowPath -Value $mainWindowText -Encoding UTF8
+          Write-Host 'MainWindow Arabic/French/English multiline string compatibility fix v12.9 passed.' -ForegroundColor Green
 
           # GMP_DEPENDENCY_SECURITY_ALIGNMENT_V12_7
           # Pin patched transitive packages in the projects that consume them.
@@ -411,14 +433,14 @@ jobs:
           if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Package patched v12.8 source archive
+      - name: Package patched v12.9 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_8_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_9_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -426,14 +448,14 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v12.8 source archive
+      - name: Upload patched v12.9 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
-          name: GMP-NextGen-Source-v12.8
+          name: GMP-NextGen-Source-v12.9
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_8_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_8_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_9_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_9_Audited.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
