@@ -1051,27 +1051,6 @@ if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarg
 }
 Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
 
-    $embeddingKeyMatches = [regex]::Matches($manifestBody, $embeddingKeyPattern)
-    if ($embeddingKeyMatches.Count -gt 1) { throw "Runtime manifest has $($embeddingKeyMatches.Count) embeddingRuntime keys before preservation; expected at most one." }
-    if ($embeddingKeyMatches.Count -eq 1) {
-        $manifestBody = [regex]::Replace($manifestBody, $embeddingKeyPattern, { param($m) $m.Groups['indent'].Value + 'embeddingRuntime = $contractManifest.embeddingRuntime' }, 1)
-    } else {
-        $manifestBody = $manifestBody.TrimEnd() + [Environment]::NewLine + '    embeddingRuntime = $contractManifest.embeddingRuntime'
-    }
-    $prepareRuntimeText = $manifestPrefix + $manifestBody + $manifestSuffix
-    Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
-}
-$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
-foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
-    if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
-}
-
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied Qwen no-think and runtime-manifest contract preservation v12.1; synchronized embedded workflow.' -ForegroundColor Green
-
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
             $chatServer.Refresh()
