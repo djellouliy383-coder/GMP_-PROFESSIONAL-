@@ -206,6 +206,49 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $prepareRuntimePath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
+
+          # GMP_CSHARP_COMPILATION_FIX_V12_6
+          # Repair the two source-level compile regressions in the selected ZIP,
+          # then fail closed if the expected original code is not present.
+          $semanticPath = Join-Path $sourceRoot 'GMP.Data/Services/DocumentTemplateSemanticMappingService.cs'
+          $semanticText = Get-Content -LiteralPath $semanticPath -Raw
+          if ($semanticText -notmatch '(?m)^using System\.Xml;') {
+            $semanticText = $semanticText.Replace("using System.Xml.Linq;", "using System.Xml;`r`nusing System.Xml.Linq;")
+          }
+          if ($semanticText -notmatch '(?m)^using System\.Xml;') { throw 'System.Xml import patch failed.' }
+          Set-Content -LiteralPath $semanticPath -Value $semanticText -Encoding UTF8
+
+          $specPath = Join-Path $sourceRoot 'GMP.Data/Services/SmartSpecificationService.cs'
+          $specText = Get-Content -LiteralPath $specPath -Raw
+          $typeMethod = 'private static List<SpecificationClauseDraft> BuildTypeSpecificClauses(ProcurementDeal deal, SpecificationGenerationOptions options)'
+          $methodStart = $specText.IndexOf($typeMethod, [StringComparison]::Ordinal)
+          if ($methodStart -lt 0) { throw 'BuildTypeSpecificClauses method signature was not found.' }
+          $methodTail = $specText.Substring($methodStart)
+          $oldMethodHeader = @'
+          const string missing = "[يستكمل من وثائق المصلحة المتعاقدة المعتمدة]";
+                  const string confirmation = " هذه قائمة استكمال وليست مواصفة مفروضة؛ لا تعتمد إلا بعد إدخال البيانات من الدراسة أو الوثائق الفنية المعتمدة.";
+'@
+          $newMethodHeader = @'
+          const string missing = "[يستكمل من وثائق المصلحة المتعاقدة المعتمدة]";
+                  string Input(string? value) => string.IsNullOrWhiteSpace(value) ? missing : value.Trim();
+                  const string confirmation = " هذه قائمة استكمال وليست مواصفة مفروضة؛ لا تعتمد إلا بعد إدخال البيانات من الدراسة أو الوثائق الفنية المعتمدة.";
+'@
+          if (-not $methodTail.Contains($oldMethodHeader)) {
+            if (-not $methodTail.Contains('string Input(string? value) => string.IsNullOrWhiteSpace(value) ? missing : value.Trim();')) {
+              throw 'Expected BuildTypeSpecificClauses header was not found; refusing an unsafe textual patch.'
+            }
+          } else {
+            $methodTail = $methodTail.Replace($oldMethodHeader, $newMethodHeader)
+            $specText = $specText.Substring(0, $methodStart) + $methodTail
+            Set-Content -LiteralPath $specPath -Value $specText -Encoding UTF8
+          }
+          $semanticVerify = Get-Content -LiteralPath $semanticPath -Raw
+          $specVerify = Get-Content -LiteralPath $specPath -Raw
+          if ($semanticVerify -notmatch '(?m)^using System\.Xml;' -or $specVerify -notmatch 'BuildTypeSpecificClauses[\s\S]{0,500}string Input\(string\? value\)') {
+            throw 'GMP C# compilation repair v12.6 did not pass source verification.'
+          }
+          Write-Host 'GMP C# compilation repair v12.6 passed.' -ForegroundColor Green
+
           $patchedScript = Get-Content -LiteralPath $prepareRuntimePath -Raw
           if ($patchedScript -notmatch 'GMP_RUNTIME_MANIFEST_CONTRACT_V1' -or $patchedScript -notmatch 'runtime-assets.contract.json' -or $patchedScript -notmatch 'networkPolicy = \$contractManifest\.networkPolicy' -or $patchedScript -notmatch 'components = \$contractManifest\.components' -or $patchedScript -notmatch 'chatStartup = \$contractManifest\.chatStartup' -or $patchedScript -notmatch 'embeddingRuntime = \$contractManifest\.embeddingRuntime') { throw 'Offline AI manifest contract preservation patch was not applied to the source archive.' }
           
@@ -236,14 +279,14 @@ jobs:
           if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Package patched v12.4 source archive
+      - name: Package patched v12.6 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_CSharp_Compilation_Fix_v12_6_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -251,11 +294,11 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v12.4 source archive
+      - name: Upload patched v12.6 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
-          name: GMP-NextGen-Source-v12.4
+          name: GMP-NextGen-Source-v12.6
           path: |
             ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip
             ${{ runner.temp }}/GMP_NextGen_EFCore_ModelBuilder_Fix_v12_5_Audited.zip.sha256
