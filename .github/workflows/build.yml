@@ -535,21 +535,21 @@ jobs:
           if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Repair and verify C# and Avalonia source compatibility v13.3
+      - name: Repair nullable-reference warnings and verify C# source compatibility v13.4
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          ./scripts/patch-avalonia-compatibility-v13.3.ps1 -SourceRoot $sourceRoot
+          ./scripts/patch-avalonia-compatibility-v13.4.ps1 -SourceRoot $sourceRoot
 
-      - name: Package patched v13.3 source archive
+      - name: Package patched v13.4 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Avalonia_Compatibility_Repair_v13_3_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -557,14 +557,14 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v13.3 source archive
+      - name: Upload patched v13.4 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v6
         with:
-          name: GMP-NextGen-Source-v13.3
+          name: GMP-NextGen-Source-v13.4
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Avalonia_Compatibility_Repair_v13_3_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Avalonia_Compatibility_Repair_v13_3_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
