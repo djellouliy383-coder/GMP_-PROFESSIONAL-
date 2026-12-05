@@ -363,9 +363,12 @@ jobs:
           $monitoringPath = Join-Path $sourceRoot 'GMP.App/Views/MainWindow.ProjectMonitoring.cs'
           $monitoringText = Get-Content -LiteralPath $monitoringPath -Raw
           $monitoringPattern = 'Text = \$"• \{label\}\r?\n\s*\{statusText\}"'
-          $monitoringFixed = 'Text = $"• {label}\n  {statusText}"'
-          $monitoringText = [regex]::Replace($monitoringText, $monitoringPattern, $monitoringFixed)
-          if ($monitoringText -match $monitoringPattern -or $monitoringText -notmatch 'Text = \$"• \{label\}\\n\s*\{statusText\}"') {
+          $monitoringMatch = [regex]::Match($monitoringText, $monitoringPattern)
+          if ($monitoringMatch.Success) {
+            $monitoringFixed = 'Text = $"• {label}\n  {statusText}"'
+            $monitoringText = $monitoringText.Substring(0, $monitoringMatch.Index) + $monitoringFixed + $monitoringText.Substring($monitoringMatch.Index + $monitoringMatch.Length)
+          }
+          if ([regex]::IsMatch($monitoringText, $monitoringPattern) -or $monitoringText -notmatch 'Text = \$"• \{label\}\\n\s*\{statusText\}"') {
             throw 'Project-monitoring escaped-newline repair did not match and verify the source.'
           }
           Set-Content -LiteralPath $monitoringPath -Value $monitoringText -Encoding UTF8
