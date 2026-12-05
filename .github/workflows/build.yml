@@ -105,7 +105,7 @@ jobs:
             # repeated checkout/cache bug. This makes the selected archive explicit.
             $prepareScript = Join-Path $Path 'scripts/prepare-offline-runtime.ps1'
             $prepareText = Get-Content -LiteralPath $prepareScript -Raw
-            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7', '2026-12-04-qwen-procdump-pid-attach-v9.8', '2026-12-04-qwen-procdump-launch-under-debugger-v9.9', '2026-12-04-qwen-fastfail-dump-symbols-v10.0', '2026-12-05-runtime-manifest-contract-snapshot-v12.2', '2026-12-04-qwen-shared-crt-file-handle-fix-v11.0')
+            $patchableRevisions = @('2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2', '2026-12-03-crispembed-openai-embedding-smoke-v9.3', '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4', '2026-12-03-qwen-wer-crash-diagnostics-v9.6', '2026-12-03-qwen-procdump-crash-capture-v9.7', '2026-12-04-qwen-procdump-pid-attach-v9.8', '2026-12-04-qwen-procdump-launch-under-debugger-v9.9', '2026-12-04-qwen-fastfail-dump-symbols-v10.0', '2026-12-05-runtime-manifest-contract-preservation-v12.1', '2026-12-05-runtime-manifest-contract-snapshot-v12.2', '2026-12-04-qwen-shared-crt-file-handle-fix-v11.0')
             if (-not ($patchableRevisions | Where-Object { $prepareText.Contains($_) })) { return $false }
             return $true
           }
@@ -190,7 +190,7 @@ jobs:
             }
 
             if (-not $sourceRoot) {
-              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v12.2). Verify the archive contents.'
+              throw 'ZIP files were found, but no direct or one-level nested archive contained the complete GMP_NextGen solution and a supported offline-runtime revision (v9.2-v12.1 or v12.2). Verify the archive contents.'
             }
           }
 
