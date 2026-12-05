@@ -290,7 +290,9 @@ if ($factoryVerify -notmatch 'Task<GmpDbContext> CreateDbContextAsync' -or
     $aiDraftVerify -match 'VerticalScrollBarVisibility|HorizontalScrollBarVisibility' -or
     $workspaceVerify -match 'extracted\.Contains\(' -or
     $generalStorageVerify -match 'extractedText\.Contains\(' -or
-    $semanticVerify -match 'Regex\.Match\(mapping\.Location|CreateCandidateId\(mapping\.' -or
+    $semanticVerify -notmatch 'var location = mapping\.Location \?\? ""' -or
+    $semanticVerify -notmatch 'Regex\.Match\(location' -or
+    $semanticVerify -notmatch 'CreateCandidateId\(partName, location,' -or
     $docxIntegrityVerify -notmatch 'Select\(value => value!\)' -or
     $assistantContextVerify -match '\.Select\(NormalizeForSearch\)\.ToArray\(\)' -or
     $smartSpecificationVerify -match 'ToDzdWords\(centimes, language\)' -or
