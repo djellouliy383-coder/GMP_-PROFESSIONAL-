@@ -88,7 +88,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1', $newRevision).Replace('2026-12-04-qwen-no-think-chat-response-fix-v12.0', $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1', $newRevision).Replace('2026-12-04-qwen-no-think-chat-response-fix-v12.0', $newRevision).Replace('2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3', $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -998,6 +998,9 @@ if (-not $chatTestsText.Contains('/no_think')) {
     Set-Content -LiteralPath $chatTestsPath -Value $chatTestsText -Encoding utf8
 }
 $testText = Get-Content -LiteralPath $testPath -Raw
+$testText = $testText.Replace('2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3', $newRevision)
+Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
+$testText = Get-Content -LiteralPath $testPath -Raw
 if (-not $testText.Contains('GMP_QWEN_NO_THINK_V12')) {
     $noThinkAssertions = @'
         self.assertIn("GMP_QWEN_NO_THINK_V12", prepare)
@@ -1065,6 +1068,9 @@ if ($prepareRuntimeText.Contains($oldContractPropertyCheck)) {
     throw 'Could not locate the existing runtime contract property validation for safe replacement.'
 }
 Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
+$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
+$prepareRuntimeText = $prepareRuntimeText.Replace('2026-12-05-runtime-manifest-contract-snapshot-and-nullable-variance-fix-v12.3', $newRevision)
+Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding UTF8
 $prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
 foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','runtime-assets.contract.json','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
     if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
