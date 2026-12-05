@@ -428,7 +428,7 @@ jobs:
                           _content.Children.Add(rowActions);
                       }
                   }
-'@
+          '@
           $monitoringText = $monitoringText.Substring(0, $actionStart) + $replacement + $monitoringText.Substring($actionEnd)
           if ($monitoringText -match 'Response to correspondence \\{correspondence.ReferenceNumber\\}.*\\)\\)\\)\\);') {
               throw 'Legacy nested correspondence action expression remains after v13.1 repair.'
