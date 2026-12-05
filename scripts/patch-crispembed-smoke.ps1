@@ -557,16 +557,22 @@ foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','compon
 '@
     if (-not $prepareRuntimeText.Contains($schemaAnchor)) { throw 'Could not locate schemaVersion in runtime provenance manifest.' }
     $prepareRuntimeText = $prepareRuntimeText.Replace($schemaAnchor, $schemaReplacement.TrimEnd())
-    # The source manifest may already declare embeddingRuntime; update that key instead of adding a duplicate.
+    # embeddingRuntime can already exist in the source hashtable; update it in place.
     $manifestStart = $prepareRuntimeText.IndexOf('$manifest = [ordered]@{')
     if ($manifestStart -lt 0) { throw 'Runtime provenance manifest start disappeared during patch.' }
-    $manifestClose = $prepareRuntimeText.IndexOf("`r`n}", $manifestStart)
-    if ($manifestClose -lt 0) { $manifestClose = $prepareRuntimeText.IndexOf("`n}", $manifestStart) }
+    $manifestClose = $prepareRuntimeText.IndexOf([Environment]::NewLine + '}', $manifestStart)
     if ($manifestClose -lt 0) { throw 'Runtime provenance manifest closing brace was not found.' }
-    $manifestPrefix = $prepareRuntimeText.Substring(0, $manifestStart)
     $manifestBody = $prepareRuntimeText.Substring($manifestStart, $manifestClose - $manifestStart)
-    $manifestSuffix = $prepareRuntimeText.Substring($manifestClose)
-    $embeddingKeyPattern = '(?m)^(?<indent>[ 	]*)embeddingRuntime[ 	]*=[ 	]*[^\r\n]+
+    $embeddingKeyPattern = '(?m)^(?<indent>[ \t]*)embeddingRuntime[ \t]*=[ \t]*[^\r\n]+$'
+    $embeddingKeyMatches = [regex]::Matches($manifestBody, $embeddingKeyPattern)
+    if ($embeddingKeyMatches.Count -gt 1) { throw "Runtime manifest has $($embeddingKeyMatches.Count) embeddingRuntime keys before preservation; expected at most one." }
+    if ($embeddingKeyMatches.Count -eq 1) {
+        $manifestBody = [regex]::Replace($manifestBody, $embeddingKeyPattern, { param($m) $m.Groups['indent'].Value + 'embeddingRuntime = $contractManifest.embeddingRuntime' }, 1)
+    } else {
+        $manifestBody = $manifestBody.TrimEnd() + [Environment]::NewLine + '    embeddingRuntime = $contractManifest.embeddingRuntime'
+    }
+    $prepareRuntimeText = $prepareRuntimeText.Substring(0, $manifestStart) + $manifestBody + $prepareRuntimeText.Substring($manifestClose)
+    Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
 }
 $prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
 foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
