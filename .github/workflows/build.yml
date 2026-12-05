@@ -441,7 +441,6 @@ jobs:
           if (-not $monitoringText.Contains('PrintLinkedCorrespondenceDocumentAsync(dealDocumentRows, correspondence.ResponseDealDocumentId, responseTitle)')) {
             throw 'Response correspondence print callback verification failed.'
           }
-          }
           Set-Content -LiteralPath $monitoringPath -Value $monitoringText -Encoding UTF8
           Write-Host 'Project-monitoring correspondence action syntax repair v13.1 passed.' -ForegroundColor Green
 
