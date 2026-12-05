@@ -1166,6 +1166,30 @@ Set-Content -LiteralPath $docxReaderPath -Value $docxReaderText -Encoding UTF8
 Write-Host 'Verified C# source repairs: localization dictionary, payment template separator, and DOCX layout projections.' -ForegroundColor Green
 
 
+# GMP_EFCORE_MODELBUILDER_NAMESPACE_FIX_V12_5
+# The migration overrides ModelBuilder but the source ZIP omitted its EF Core namespace import.
+$migrationPath = Join-Path $SourceRoot 'GMP.Data/Migrations/202611120009_LocalSemanticIndex.cs'
+if (-not (Test-Path -LiteralPath $migrationPath -PathType Leaf)) { throw "Local semantic-index migration is missing: $migrationPath" }
+$migrationText = Get-Content -LiteralPath $migrationPath -Raw -Encoding UTF8
+if ($migrationText -notmatch '\bModelBuilder\b') { throw 'Expected ModelBuilder reference was not found in LocalSemanticIndex migration.' }
+if ($migrationText -notmatch '(?m)^\s*using\s+Microsoft\.EntityFrameworkCore\s*;') {
+    $namespaceMatch = [regex]::Match($migrationText, '(?m)^namespace\s+')
+    if (-not $namespaceMatch.Success) { throw 'Could not locate namespace declaration in LocalSemanticIndex migration.' }
+    $migrationText = $migrationText.Insert($namespaceMatch.Index, 'using Microsoft.EntityFrameworkCore;' + [Environment]::NewLine)
+    Set-Content -LiteralPath $migrationPath -Value $migrationText -Encoding UTF8 -NoNewline
+}
+$migrationText = Get-Content -LiteralPath $migrationPath -Raw -Encoding UTF8
+if ($migrationText -notmatch '(?m)^using Microsoft\.EntityFrameworkCore;\r?
+if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
+    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
+}
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, shared-CRT fix, and immutable runtime-contract snapshot; synchronized source archive.' -ForegroundColor Green
+ -or $migrationText -notmatch '\bModelBuilder\b') {
+    throw 'EF Core ModelBuilder namespace import could not be verified in LocalSemanticIndex migration.'
+}
+Write-Host 'Verified EF Core ModelBuilder namespace import in LocalSemanticIndex migration.' -ForegroundColor Green
+
+
 $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
