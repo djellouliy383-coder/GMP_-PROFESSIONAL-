@@ -384,6 +384,59 @@ jobs:
           Set-Content -LiteralPath $monitoringPath -Value $monitoringText -Encoding UTF8
           Write-Host 'Project-monitoring multiline string compilation fix v13.0 passed.' -ForegroundColor Green
 
+          # GMP_PROJECT_MONITORING_CORRESPONDENCE_ACTIONS_SYNTAX_FIX_V13_1
+          # Replace nested expression-bodied async lambdas with explicit callbacks.
+          # This avoids parser ambiguity and keeps every call/brace visibly balanced.
+          $monitoringText = Get-Content -LiteralPath $monitoringPath -Raw
+          $actionStart = $monitoringText.IndexOf('        if (correspondenceRows.Count > 0)', [StringComparison]::Ordinal)
+          $actionEndMarker = '        _content.Children.Add(SectionLabel(MonitoringProgressLabel(deal.DealType)'
+          $actionEnd = $monitoringText.IndexOf($actionEndMarker, $actionStart, [StringComparison]::Ordinal)
+          if ($actionStart -lt 0 -or $actionEnd -lt 0) { throw 'Correspondence action block boundaries were not found.' }
+          $replacement = @'
+                  if (correspondenceRows.Count > 0)
+                  {
+                      _content.Children.Add(SectionLabel(Ui("فتح وطباعة المراسلات", "Ouvrir et imprimer les courriers", "Open and print correspondence")));
+                      foreach (var correspondence in correspondenceRows)
+                      {
+                          var rowActions = new WrapPanel { Orientation = Orientation.Horizontal };
+                          var directionLabel = correspondence.Direction == "incoming"
+                              ? Ui("واردة", "Entrant", "Incoming")
+                              : Ui("صادرة", "Sortant", "Outgoing");
+                          var primaryTitle = Ui(
+                              $"المراسلة {directionLabel}: {correspondence.ReferenceNumber}",
+                              $"Courrier {directionLabel.ToLowerInvariant()} : {correspondence.ReferenceNumber}",
+                              $"{directionLabel} correspondence: {correspondence.ReferenceNumber}");
+                          rowActions.Children.Add(ActionButton(
+                              Ui($"طباعة المراسلة #{correspondence.Id}", $"Imprimer le courrier #{correspondence.Id}", $"Print correspondence #{correspondence.Id}"),
+                              async () =>
+                              {
+                                  await PrintLinkedCorrespondenceDocumentAsync(dealDocumentRows, correspondence.PrimaryDealDocumentId, primaryTitle);
+                              }));
+                          if (correspondence.ResponseDealDocumentId.HasValue)
+                          {
+                              var responseTitle = Ui(
+                                  $"الرد على المراسلة {correspondence.ReferenceNumber}",
+                                  $"Réponse au courrier {correspondence.ReferenceNumber}",
+                                  $"Response to correspondence {correspondence.ReferenceNumber}");
+                              rowActions.Children.Add(ActionButton(
+                                  Ui($"طباعة الرد #{correspondence.Id}", $"Imprimer la réponse #{correspondence.Id}", $"Print response #{correspondence.Id}"),
+                                  async () =>
+                                  {
+                                      await PrintLinkedCorrespondenceDocumentAsync(dealDocumentRows, correspondence.ResponseDealDocumentId, responseTitle);
+                                  }));
+                          }
+                          _content.Children.Add(rowActions);
+                      }
+                  }
+'@
+          $monitoringText = $monitoringText.Substring(0, $actionStart) + $replacement + $monitoringText.Substring($actionEnd)
+          if ($monitoringText -match 'Response to correspondence \\{correspondence.ReferenceNumber\\}.*\\)\\)\\)\\);') {
+              throw 'Legacy nested correspondence action expression remains after v13.1 repair.'
+          }
+          Set-Content -LiteralPath $monitoringPath -Value $monitoringText -Encoding UTF8
+          Write-Host 'Project-monitoring correspondence action syntax repair v13.1 passed.' -ForegroundColor Green
+
+
 
           # GMP_DEPENDENCY_SECURITY_ALIGNMENT_V12_7
           # Pin patched transitive packages in the projects that consume them.
