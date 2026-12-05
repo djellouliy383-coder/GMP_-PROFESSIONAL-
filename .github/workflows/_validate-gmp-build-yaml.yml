@@ -1,0 +1,27 @@
+name: Temporary GMP actionlint validator
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build.yml'
+      - '.github/workflows/_validate-gmp-build-yaml.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the current build workflow
+        run: |
+          set -eu
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/.github/workflows/build.yml" -o build.yml
+      - name: Validate GitHub Actions workflow semantics
+        run: |
+          set -eu
+          curl -fsSL https://github.com/rhysd/actionlint/releases/latest/download/actionlint_linux_amd64.tar.gz -o actionlint.tar.gz
+          tar -xzf actionlint.tar.gz actionlint
+          ./actionlint -color build.yml
