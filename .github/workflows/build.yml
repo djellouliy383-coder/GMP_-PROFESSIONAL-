@@ -359,24 +359,14 @@ jobs:
           Write-Host 'MainWindow Arabic/French/English multiline string compatibility fix v12.9 passed.' -ForegroundColor Green
 
           # GMP_PROJECT_MONITORING_MULTILINE_STRING_FIX_V13_0
-          # Repair the actual source file reported by Roslyn; ordinary C# strings
-          # cannot contain a physical newline. Preserve the intended visual break.
+          # Fix the exact ordinary C# string that Roslyn reported as unterminated.
           $monitoringPath = Join-Path $sourceRoot 'GMP.App/Views/MainWindow.ProjectMonitoring.cs'
           $monitoringText = Get-Content -LiteralPath $monitoringPath -Raw
+          $monitoringPattern = 'Text = \$"• \{label\}\r?\n\s*\{statusText\}"'
           $monitoringFixed = 'Text = $"• {label}\n  {statusText}"'
-          if (-not $monitoringText.Contains($monitoringFixed)) {
-            $monitoringBrokenCrLf = 'Text = $"• {label}' + "`r`n" + '  {statusText}"'
-            $monitoringBrokenLf = 'Text = $"• {label}' + "`n" + '  {statusText}"'
-            if ($monitoringText.Contains($monitoringBrokenCrLf)) {
-              $monitoringText = $monitoringText.Replace($monitoringBrokenCrLf, $monitoringFixed)
-            } elseif ($monitoringText.Contains($monitoringBrokenLf)) {
-              $monitoringText = $monitoringText.Replace($monitoringBrokenLf, $monitoringFixed)
-            } else {
-              throw 'Project-monitoring multiline string anchor was not found; refusing a blind patch.'
-            }
-          }
-          if ($monitoringText -notmatch 'Text = \$"• \{label\}\\n\s*\{statusText\}"' -or $monitoringText -match 'Text = \$"• \{label\}\r?\n\s*\{statusText\}"') {
-            throw 'Project-monitoring escaped-newline verification failed.'
+          $monitoringText = [regex]::Replace($monitoringText, $monitoringPattern, $monitoringFixed)
+          if ($monitoringText -match $monitoringPattern -or $monitoringText -notmatch 'Text = \$"• \{label\}\\n\s*\{statusText\}"') {
+            throw 'Project-monitoring escaped-newline repair did not match and verify the source.'
           }
           Set-Content -LiteralPath $monitoringPath -Value $monitoringText -Encoding UTF8
           Write-Host 'Project-monitoring multiline string compilation fix v13.0 passed.' -ForegroundColor Green
@@ -463,7 +453,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_9_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Project_Monitoring_String_Fix_v13_0_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -477,8 +467,8 @@ jobs:
         with:
           name: GMP-NextGen-Source-v13.0
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_9_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Document_Output_And_Specification_Table_Fix_v12_9_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Project_Monitoring_String_Fix_v13_0_Audited.zip
+            ${{ runner.temp }}/GMP_NextGen_Project_Monitoring_String_Fix_v13_0_Audited.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
