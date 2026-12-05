@@ -265,9 +265,9 @@ jobs:
           if (-not $templateText.Contains($newEscape)) {
             if ($templateText.Contains($oldEscape)) { $templateText = $templateText.Replace($oldEscape, $newEscape) }
             else {
-              $oldEscapeLf = $oldEscape.Replace($nl, [char]10)
+              $oldEscapeLf = $oldEscape.Replace($nl, [string][char]10)
               if (-not $templateText.Contains($oldEscapeLf)) { throw 'Document template optional-field formatter anchor was not found.' }
-              $templateText = $templateText.Replace($oldEscapeLf, $newEscape.Replace($nl, [char]10))
+              $templateText = $templateText.Replace($oldEscapeLf, $newEscape.Replace($nl, [string][char]10))
             }
           }
           if ($templateText -notmatch 'EscapeFieldValue\(key, value, lang, field is not null && !field.Required\)' -or $templateText -notmatch 'bool optional = false') {
@@ -298,7 +298,7 @@ jobs:
           if (-not $specText.Contains($newEmptyFinancial.Trim())) {
             if ($specText.Contains($oldEmptyFinancial)) { $specText = $specText.Replace($oldEmptyFinancial, $newEmptyFinancial.Trim()) }
             else {
-              $oldEmptyFinancialLf = $oldEmptyFinancial.Replace($nl, [char]10)
+              $oldEmptyFinancialLf = $oldEmptyFinancial.Replace($nl, [string][char]10)
               if (-not $specText.Contains($oldEmptyFinancialLf)) { throw 'Empty financial appendix formatter anchor was not found.' }
               $specText = $specText.Replace($oldEmptyFinancialLf, $newEmptyFinancial.Trim())
             }
