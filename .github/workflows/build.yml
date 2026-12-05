@@ -441,6 +441,20 @@ jobs:
           if (-not $monitoringText.Contains('PrintLinkedCorrespondenceDocumentAsync(dealDocumentRows, correspondence.ResponseDealDocumentId, responseTitle)')) {
             throw 'Response correspondence print callback verification failed.'
           }
+          # GMP_PROJECT_MONITORING_RECEPTION_EXPRESSION_FIX_V13_2
+          # The original reception TextBlock had one extra closing parenthesis after
+          # Select/string.Join, which caused the C# parser to leave the object initializer.
+          $receptionBroken = 'LinkedDocumentTitle(r.DealDocumentId)}"))), TextWrapping = TextWrapping.Wrap });'
+          $receptionFixed = 'LinkedDocumentTitle(r.DealDocumentId)}")), TextWrapping = TextWrapping.Wrap });'
+          if (-not $monitoringText.Contains($receptionFixed)) {
+            if (-not $monitoringText.Contains($receptionBroken)) {
+              throw 'Reception-register expression anchor was not found; refusing an unverified source edit.'
+            }
+            $monitoringText = $monitoringText.Replace($receptionBroken, $receptionFixed)
+          }
+          if (-not $monitoringText.Contains($receptionFixed) -or $monitoringText.Contains($receptionBroken)) {
+            throw 'Reception-register expression syntax verification failed.'
+          }
           Set-Content -LiteralPath $monitoringPath -Value $monitoringText -Encoding UTF8
           Write-Host 'Project-monitoring correspondence action syntax repair v13.1 passed.' -ForegroundColor Green
 
