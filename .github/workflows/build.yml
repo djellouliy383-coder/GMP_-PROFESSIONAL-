@@ -247,14 +247,14 @@ jobs:
           $templateText = Get-Content -LiteralPath $templatePath -Raw
           $oldInterpolation = 'var resolved = Regex.Replace(line, @"\{([a-zA-Z0-9_]+)\}", m => EscapeFieldValue(m.Groups[1].Value, values.TryGetValue(m.Groups[1].Value, out var v) ? v : null, lang));'
           $newInterpolation = @'
-var resolved = Regex.Replace(line, @"\{([a-zA-Z0-9_]+)\}", m =>
-                    {
-                        var key = m.Groups[1].Value;
-                        var field = template.Fields.FirstOrDefault(f => f.Key == key);
-                        var value = values.TryGetValue(key, out var supplied) ? supplied : null;
-                        return EscapeFieldValue(key, value, lang, field is not null && !field.Required);
-                    });
-'@
+          var resolved = Regex.Replace(line, @"\{([a-zA-Z0-9_]+)\}", m =>
+                              {
+                                  var key = m.Groups[1].Value;
+                                  var field = template.Fields.FirstOrDefault(f => f.Key == key);
+                                  var value = values.TryGetValue(key, out var supplied) ? supplied : null;
+                                  return EscapeFieldValue(key, value, lang, field is not null && !field.Required);
+                              });
+          '@
           if (-not $templateText.Contains($newInterpolation.Trim())) {
             if (-not $templateText.Contains($oldInterpolation)) { throw 'Document template field interpolation anchor was not found; refusing a blind patch.' }
             $templateText = $templateText.Replace($oldInterpolation, $newInterpolation.Trim())
@@ -286,15 +286,15 @@ var resolved = Regex.Replace(line, @"\{([a-zA-Z0-9_]+)\}", m =>
           }
           $oldEmptyFinancial = 'if (lines.Count == 0)' + $nl + '            return "لا توجد أسطر مالية مسجلة في ملف الصفقة. يجب إعداد الجداول انطلاقاً من الدراسة والتقدير المصادق عليه.";'
           $newEmptyFinancial = @'
-if (lines.Count == 0)
-        {
-            var emptyColumns = new[] { "الرقم", "الرمز", "التعيين", "الوحدة", "الكمية", "السعر الوحدوي (دج)", "المجموع (دج)" };
-            return "لا توجد أسطر مالية مسجلة في ملف الصفقة. يجب إدخال البيانات من بطاقة الصفقة ومطابقتها مع الدراسة والتقدير المصادق عليه قبل الاعتماد." + "\n" +
-                FormatPipeRow(emptyColumns) + "\n" +
-                FormatPipeRow(Enumerable.Repeat("---", emptyColumns.Length)) + "\n" +
-                FormatPipeRow(Enumerable.Repeat("", emptyColumns.Length));
-        }
-'@
+          if (lines.Count == 0)
+                  {
+                      var emptyColumns = new[] { "الرقم", "الرمز", "التعيين", "الوحدة", "الكمية", "السعر الوحدوي (دج)", "المجموع (دج)" };
+                      return "لا توجد أسطر مالية مسجلة في ملف الصفقة. يجب إدخال البيانات من بطاقة الصفقة ومطابقتها مع الدراسة والتقدير المصادق عليه قبل الاعتماد." + "\n" +
+                          FormatPipeRow(emptyColumns) + "\n" +
+                          FormatPipeRow(Enumerable.Repeat("---", emptyColumns.Length)) + "\n" +
+                          FormatPipeRow(Enumerable.Repeat("", emptyColumns.Length));
+                  }
+          '@
           if (-not $specText.Contains($newEmptyFinancial.Trim())) {
             if ($specText.Contains($oldEmptyFinancial)) { $specText = $specText.Replace($oldEmptyFinancial, $newEmptyFinancial.Trim()) }
             else {
