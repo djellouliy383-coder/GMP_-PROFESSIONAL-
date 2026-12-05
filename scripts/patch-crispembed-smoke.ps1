@@ -1030,6 +1030,9 @@ foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','compon
     $prepareRuntimeText = $prepareRuntimeText.Substring(0, $manifestMatch.Index) + $mergedManifest + $prepareRuntimeText.Substring($manifestMatch.Index + $manifestMatch.Length)
     Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
 }
+$oldContractPropertyCheck = '    if ($null -eq $contractManifest.PSObject.Properties[$requiredContractProperty]) { throw "Offline AI runtime contract is missing required property: $requiredContractProperty" }'
+$newContractPropertyCheck = '    if ($requiredContractProperty -notin @($contractManifest.PSObject.Properties.Name)) { $availableContractProperties = @($contractManifest.PSObject.Properties.Name) -join ", "; throw "Offline AI runtime contract at $contractManifestPath is missing required property: $requiredContractProperty. Available properties: $availableContractProperties" }'
+$prepareRuntimeText = $prepareRuntimeText.Replace($oldContractPropertyCheck, $newContractPropertyCheck)
 $prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
 foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
     if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
@@ -1040,4 +1043,4 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied CrispEmbed API, Qwen diagnostics, shared-CRT fix, and robust runtime-manifest contract validation; synchronized source archive.' -ForegroundColor Green
