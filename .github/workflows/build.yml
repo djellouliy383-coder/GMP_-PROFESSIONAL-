@@ -357,7 +357,13 @@ jobs:
           }
           Set-Content -LiteralPath $mainWindowPath -Value $mainWindowText -Encoding UTF8
           Write-Host 'MainWindow Arabic/French/English multiline string compatibility fix v12.9 passed.' -ForegroundColor Green
-          
+      - name: Apply project monitoring and runtime compatibility overlays v13.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $prepareRuntimePath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
+          $nl = [Environment]::NewLine
           # GMP_PROJECT_MONITORING_MULTILINE_STRING_FIX_V13_0
           # Repair the physical newline inside the ordinary C# interpolated string.
           $monitoringPath = Join-Path $sourceRoot 'GMP.App/Views/MainWindow.ProjectMonitoring.cs'
