@@ -535,6 +535,7 @@ jobs:
           if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
+      # GMP_ACTION_NODE24_COMPATIBILITY_V1: cache/artifact actions below use Node 24-compatible majors.
       - name: Repair nullable-reference warnings and verify C# source compatibility v13.4
         shell: pwsh
         run: |
