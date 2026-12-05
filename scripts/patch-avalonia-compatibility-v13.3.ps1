@@ -86,7 +86,7 @@ Set-TextFile $documentsPath $documentsText
 
 $aiDraftPath = Join-Path $appRoot 'Views/MainWindow.ProcurementAiDraft.cs'
 $aiDraftText = [IO.File]::ReadAllText($aiDraftPath)
-$aiDraftText = [regex]::Replace($aiDraftText, '\r?\n\s*(?:Vertical|Horizontal)ScrollBarVisibility = Avalonia\.Controls\.Primitives\.ScrollBarVisibility\.Auto,?', '')
+$aiDraftText = [regex]::Replace($aiDraftText, ',\s*(?:Vertical|Horizontal)ScrollBarVisibility\s*=\s*(?:Avalonia\.Controls\.Primitives\.)?ScrollBarVisibility\.Auto', '')
 Set-TextFile $aiDraftPath $aiDraftText
 
 $cataloguePath = Join-Path $appRoot 'Views/Dialogs/ProcurementCatalogueDialog.cs'
