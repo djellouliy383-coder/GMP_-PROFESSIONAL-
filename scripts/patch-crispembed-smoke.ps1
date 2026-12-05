@@ -9,10 +9,10 @@ $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
 $intermediateRevision = '2026-12-03-crispembed-and-qwen-startup-diagnostics-v9.4'
 $previousLatestRevision = '2026-12-03-qwen-memory-fit-disabled-diagnostics-v9.5'
 $werRevision = '2026-12-03-qwen-wer-crash-diagnostics-v9.6'
-$newRevision = '2026-12-04-qwen-no-think-chat-response-fix-v12.0'
+$newRevision = '2026-12-05-runtime-manifest-contract-preservation-v12.1'
 $knownRevision = $text.Contains($oldRevision) -or $text.Contains($previousRevision) -or $text.Contains($intermediateRevision) -or $text.Contains($previousLatestRevision) -or $text.Contains($werRevision) -or $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -or $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -or $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -or $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1') -or $text.Contains($newRevision)
 if (-not $knownRevision) { throw 'Unexpected source ZIP revision. Refusing to patch an unknown script.' }
-$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains($newRevision)
+$needsCrispPatch = -not $text.Contains($previousRevision) -and -not $text.Contains($previousLatestRevision) -and -not $text.Contains($werRevision) -and -not $text.Contains('2026-12-03-qwen-procdump-crash-capture-v9.7') -and -not $text.Contains('2026-12-04-qwen-procdump-pid-attach-v9.8') -and -not $text.Contains('2026-12-04-qwen-procdump-launch-under-debugger-v9.9') -and -not $text.Contains('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0') -and -not $text.Contains('2026-12-04-qwen-no-think-chat-response-fix-v12.0') -and -not $text.Contains($newRevision)
 if ($needsCrispPatch) {
 $start = $text.IndexOf('        $ready = $false')
 if ($start -lt 0) { throw 'Could not locate CrispEmbed smoke-test block start.' }
@@ -66,7 +66,7 @@ $newBlock = @'
 '@
 }
 if ($needsCrispPatch) { $text = $text.Substring(0, $start) + $newBlock + $text.Substring($end) }
-$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1', $newRevision)
+$text = $text.Replace($oldRevision, $newRevision).Replace($previousRevision, $newRevision).Replace($intermediateRevision, $newRevision).Replace($previousLatestRevision, $newRevision).Replace($werRevision, $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('2026-12-04-qwen-procdump-launch-under-debugger-v9.9', $newRevision).Replace('2026-12-04-qwen-fastfail-dump-symbols-v10.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.0', $newRevision).Replace('2026-12-04-qwen-shared-crt-file-handle-fix-v11.1', $newRevision).Replace('2026-12-04-qwen-no-think-chat-response-fix-v12.0', $newRevision)
 if ($text -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models call remains after patch.' }
 if (-not $text.Contains('/health/ready') -or -not $text.Contains('/v1/embeddings')) { throw 'Required CrispEmbed API endpoints are missing.' }
 # Disable llama.cpp automatic device-memory fitting for the local CPU-only
@@ -529,11 +529,47 @@ if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
 } else {
     throw "Live workflow file is missing: $workflowSource"
 }
+# GMP_RUNTIME_MANIFEST_CONTRACT_V1: preserve the offline-AI contract when Stage All writes provenance.
+$prepareRuntimePath = Join-Path $SourceRoot 'scripts/prepare-offline-runtime.ps1'
+$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
+if (-not $prepareRuntimeText.Contains('GMP_RUNTIME_MANIFEST_CONTRACT_V1')) {
+    $manifestAnchor = '$manifest = [ordered]@{'
+    if (-not $prepareRuntimeText.Contains($manifestAnchor)) { throw 'Could not locate runtime provenance manifest construction.' }
+    $contractLoad = @'
+# GMP_RUNTIME_MANIFEST_CONTRACT_V1
+$contractManifestPath = Join-Path $runtime 'runtime-assets.json'
+if (-not (Test-Path -LiteralPath $contractManifestPath -PathType Leaf)) { throw 'Offline AI runtime contract template is missing before provenance generation.' }
+$contractManifest = Get-Content -LiteralPath $contractManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
+    if ($null -eq $contractManifest.PSObject.Properties[$requiredContractProperty]) { throw "Offline AI runtime contract is missing required property: $requiredContractProperty" }
+}
+'@
+    $prepareRuntimeText = $prepareRuntimeText.Replace($manifestAnchor, $contractLoad + [Environment]::NewLine + $manifestAnchor)
+    $schemaAnchor = '    schemaVersion = 1'
+    $schemaReplacement = @'
+    schemaVersion = 1
+    runtimeProfile = $contractManifest.runtimeProfile
+    networkPolicy = $contractManifest.networkPolicy
+    components = $contractManifest.components
+    fallbacks = $contractManifest.fallbacks
+    releaseGate = $contractManifest.releaseGate
+    chatStartup = $contractManifest.chatStartup
+    embeddingRuntime = $contractManifest.embeddingRuntime
+'@
+    if (-not $prepareRuntimeText.Contains($schemaAnchor)) { throw 'Could not locate schemaVersion in runtime provenance manifest.' }
+    $prepareRuntimeText = $prepareRuntimeText.Replace($schemaAnchor, $schemaReplacement.TrimEnd())
+    Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
+}
+$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
+foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
+    if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
+}
+
 $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied Qwen no-think and runtime-manifest contract preservation v12.1; synchronized embedded workflow.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
