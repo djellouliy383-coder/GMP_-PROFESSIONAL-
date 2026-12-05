@@ -1030,9 +1030,15 @@ foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','compon
     $prepareRuntimeText = $prepareRuntimeText.Substring(0, $manifestMatch.Index) + $mergedManifest + $prepareRuntimeText.Substring($manifestMatch.Index + $manifestMatch.Length)
     Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
 }
+$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
 $oldContractPropertyCheck = '    if ($null -eq $contractManifest.PSObject.Properties[$requiredContractProperty]) { throw "Offline AI runtime contract is missing required property: $requiredContractProperty" }'
-$newContractPropertyCheck = '    if ($requiredContractProperty -notin @($contractManifest.PSObject.Properties.Name)) { $availableContractProperties = @($contractManifest.PSObject.Properties.Name) -join ", "; throw "Offline AI runtime contract at $contractManifestPath is missing required property: $requiredContractProperty. Available properties: $availableContractProperties" }'
-$prepareRuntimeText = $prepareRuntimeText.Replace($oldContractPropertyCheck, $newContractPropertyCheck)
+$newContractPropertyCheck = '    $contractPropertyNames = @($contractManifest.PSObject.Properties | ForEach-Object { $_.Name }); if ($contractPropertyNames -notcontains $requiredContractProperty) { throw "Offline AI runtime contract at $contractManifestPath is missing required property: $requiredContractProperty. Available properties: $($contractPropertyNames -join ", ")" }'
+if ($prepareRuntimeText.Contains($oldContractPropertyCheck)) {
+    $prepareRuntimeText = $prepareRuntimeText.Replace($oldContractPropertyCheck, $newContractPropertyCheck)
+} elseif (-not $prepareRuntimeText.Contains($newContractPropertyCheck)) {
+    throw 'Could not locate the existing runtime contract property validation for safe replacement.'
+}
+Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
 $prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
 foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
     if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
