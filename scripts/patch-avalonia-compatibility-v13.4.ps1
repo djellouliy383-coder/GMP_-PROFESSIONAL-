@@ -265,6 +265,36 @@ Set-TextFile $assistantContextPath $assistantContextText
 
 $smartSpecificationPath = Join-Path $SourceRoot 'GMP.Data/Services/SmartSpecificationService.cs'
 $smartSpecificationText = [IO.File]::ReadAllText($smartSpecificationPath).Replace('MoneyWords.ToDzdWords(centimes, language)', 'MoneyWords.ToDzdWords(centimes, lang)')
+
+# Update source-archive regression tests to assert the null-safe implementation and current workflow action majors.
+$sourceWorkflowPath = Join-Path $SourceRoot '.github/workflows/build.yml'
+if (Test-Path -LiteralPath $sourceWorkflowPath -PathType Leaf) {
+    $sourceWorkflowText = [IO.File]::ReadAllText($sourceWorkflowPath)
+    $sourceWorkflowText = $sourceWorkflowText.Replace('actions/cache/restore@v4', 'actions/cache/restore@v5')
+    $sourceWorkflowText = $sourceWorkflowText.Replace('actions/cache/save@v4', 'actions/cache/save@v5')
+    $sourceWorkflowText = $sourceWorkflowText.Replace('actions/upload-artifact@v4', 'actions/upload-artifact@v6')
+    Set-TextFile $sourceWorkflowPath $sourceWorkflowText
+}
+
+function Update-TestAssertion([string]$FileName, [string]$Old, [string]$New) {
+    $testPath = Join-Path $SourceRoot $FileName
+    if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) { throw "Regression test file not found: $FileName" }
+    $testText = [IO.File]::ReadAllText($testPath)
+    if ($testText.Contains($New)) { return }
+    if (-not $testText.Contains($Old)) { throw "Expected regression assertion was not found in $FileName : $Old" }
+    $testText = $testText.Replace($Old, $New)
+    Set-TextFile $testPath $testText
+    if (-not $testText.Contains($New)) { throw "Regression assertion update failed in $FileName" }
+}
+
+Update-TestAssertion 'tests_approved_docx_manifest_semantic_integrity_ref77.py' 'suggestedFields.Contains(mapping.FieldName, StringComparer.Ordinal)' 'suggestedFields.Contains(fieldName, StringComparer.Ordinal)'
+Update-TestAssertion 'tests_approved_docx_manifest_semantic_integrity_ref77.py' 'CreateCandidateId(mapping.PartName, mapping.Location, normalizedLabel)' 'CreateCandidateId(partName, location, normalizedLabel)'
+Update-TestAssertion 'tests_document_template_manifest_loading_batch69.py' 'AllowedFields.Contains(mapping.FieldName' 'AllowedFields.Contains(fieldName'
+Update-TestAssertion 'tests_document_template_manifest_loading_batch69.py' 'candidateIds.Add(mapping.CandidateId)' 'candidateIds.Add(candidateId)'
+Update-TestAssertion 'tests_build_pipeline.py' 'upload-artifact@v4' 'upload-artifact@v6'
+Update-TestAssertion 'tests_document_text_extraction.py' 'extractedText.Contains("[EXTRACTION_TRUNCATED]"' 'extractedValue.Contains("[EXTRACTION_TRUNCATED]"'
+Update-TestAssertion 'tests_money_currency_language_contract.py' 'MoneyWords.ToDzdWords(centimes, language)' 'MoneyWords.ToDzdWords(centimes, lang)'
+Update-TestAssertion 'tests_specification_export_hierarchy.py' 'MoneyWords.ToDzdWords(centimes, language)' 'MoneyWords.ToDzdWords(centimes, lang)'
 if (-not $smartSpecificationText.Contains('MoneyWords.ToDzdWords(centimes, lang)')) { throw 'Smart specification normalized language repair failed.' }
 Set-TextFile $smartSpecificationPath $smartSpecificationText
 
