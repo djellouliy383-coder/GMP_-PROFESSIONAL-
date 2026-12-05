@@ -209,35 +209,36 @@ jobs:
           $prepareRuntimePath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           $prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
           if (-not $prepareRuntimeText.Contains('GMP_RUNTIME_MANIFEST_CONTRACT_V1')) {
-            $manifestAnchor = '$manifest = [ordered]@{'
-            if (-not $prepareRuntimeText.Contains($manifestAnchor)) { throw 'Could not locate runtime provenance manifest construction.' }
-            $contractLoad = @'
-# GMP_RUNTIME_MANIFEST_CONTRACT_V1
-$contractManifestPath = Join-Path $runtime 'runtime-assets.json'
-if (-not (Test-Path -LiteralPath $contractManifestPath -PathType Leaf)) { throw 'Offline AI runtime contract template is missing before provenance generation.' }
-$contractManifest = Get-Content -LiteralPath $contractManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
-    if ($null -eq $contractManifest.PSObject.Properties[$requiredContractProperty]) { throw "Offline AI runtime contract is missing required property: $requiredContractProperty" }
-}
-'@
-            $prepareRuntimeText = $prepareRuntimeText.Replace($manifestAnchor, $contractLoad + [Environment]::NewLine + $manifestAnchor)
-            $schemaAnchor = '    schemaVersion = 1'
-            $schemaReplacement = @'
-    schemaVersion = 1
-    runtimeProfile = $contractManifest.runtimeProfile
-    networkPolicy = $contractManifest.networkPolicy
-    components = $contractManifest.components
-    fallbacks = $contractManifest.fallbacks
-    releaseGate = $contractManifest.releaseGate
-    chatStartup = $contractManifest.chatStartup
-    embeddingRuntime = $contractManifest.embeddingRuntime
-'@
-            if (-not $prepareRuntimeText.Contains($schemaAnchor)) { throw 'Could not locate schemaVersion in runtime provenance manifest.' }
-            $prepareRuntimeText = $prepareRuntimeText.Replace($schemaAnchor, $schemaReplacement.TrimEnd())
-            Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
+              $manifestAnchor = '$manifest = [ordered]@{'
+              if (-not $prepareRuntimeText.Contains($manifestAnchor)) { throw 'Could not locate runtime provenance manifest construction.' }
+              $contractLoad = @'
+          # GMP_RUNTIME_MANIFEST_CONTRACT_V1
+          $contractManifestPath = Join-Path $runtime 'runtime-assets.json'
+          if (-not (Test-Path -LiteralPath $contractManifestPath -PathType Leaf)) { throw 'Offline AI runtime contract template is missing before provenance generation.' }
+          $contractManifest = Get-Content -LiteralPath $contractManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+          foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
+              if ($null -eq $contractManifest.PSObject.Properties[$requiredContractProperty]) { throw "Offline AI runtime contract is missing required property: $requiredContractProperty" }
+          }
+          '@
+              $prepareRuntimeText = $prepareRuntimeText.Replace($manifestAnchor, $contractLoad + [Environment]::NewLine + $manifestAnchor)
+              $schemaAnchor = '    schemaVersion = 1'
+              $schemaReplacement = @'
+              schemaVersion = 1
+              runtimeProfile = $contractManifest.runtimeProfile
+              networkPolicy = $contractManifest.networkPolicy
+              components = $contractManifest.components
+              fallbacks = $contractManifest.fallbacks
+              releaseGate = $contractManifest.releaseGate
+              chatStartup = $contractManifest.chatStartup
+              embeddingRuntime = $contractManifest.embeddingRuntime
+          '@
+              if (-not $prepareRuntimeText.Contains($schemaAnchor)) { throw 'Could not locate schemaVersion in runtime provenance manifest.' }
+              $prepareRuntimeText = $prepareRuntimeText.Replace($schemaAnchor, $schemaReplacement.TrimEnd())
+              Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
           }
           $patchedScript = Get-Content -LiteralPath $prepareRuntimePath -Raw
           if ($patchedScript -notmatch 'GMP_RUNTIME_MANIFEST_CONTRACT_V1' -or $patchedScript -notmatch 'networkPolicy = \$contractManifest\.networkPolicy' -or $patchedScript -notmatch 'components = \$contractManifest\.components' -or $patchedScript -notmatch 'chatStartup = \$contractManifest\.chatStartup') { throw 'Offline AI manifest contract preservation patch was not applied to the source archive.' }
+          
           if ($patchedScript -notmatch [regex]::Escape('2026-12-05-runtime-manifest-contract-preservation-v12.1')) { throw 'Runtime diagnostics/shared-CRT patch revision marker was not applied.' }
           if ($patchedScript -notmatch 'GMP_QWEN_NO_THINK_V12' -or $patchedScript -notmatch '/no_think' -or $patchedScript -notmatch 'GMP_QWEN_CRT_ABI_FIX_V11' -or $patchedScript -notmatch 'CMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreadedDLL' -or $patchedScript -notmatch 'CMAKE_EXPORT_COMPILE_COMMANDS=ON' -or $patchedScript -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedScript -notmatch 'CMAKE_C_FLAGS_RELEASE=/O2 /Zi /MD' -or $patchedScript -notmatch 'dynamiccrt-ui-off-v5') { throw 'Explicit shared dynamic-CRT flags and cache invalidation are missing from the patched source ZIP.' }
           if ($patchedScript -match '127\.0\.0\.1:18767/v1/models') { throw 'Unsupported CrispEmbed /v1/models endpoint remains.' }
