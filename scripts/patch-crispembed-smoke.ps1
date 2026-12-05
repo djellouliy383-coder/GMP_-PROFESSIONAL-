@@ -769,7 +769,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied Qwen no-think, runtime-manifest contract v12.1, and shared-CRT fixes; synchronized source archive.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -1006,17 +1006,7 @@ foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','compon
 '@
     $prepareRuntimeText = $prepareRuntimeText.Replace($manifestAnchor, $contractLoad + [Environment]::NewLine + $manifestAnchor)
     $schemaAnchor = '    schemaVersion = 1'
-    $schemaReplacement = @'
-    schemaVersion = 1
-    runtimeProfile = $contractManifest.runtimeProfile
-    networkPolicy = $contractManifest.networkPolicy
-    components = $contractManifest.components
-    fallbacks = $contractManifest.fallbacks
-    releaseGate = $contractManifest.releaseGate
-    chatStartup = $contractManifest.chatStartup
-'@
     if (-not $prepareRuntimeText.Contains($schemaAnchor)) { throw 'Could not locate schemaVersion in runtime provenance manifest.' }
-    $prepareRuntimeText = $prepareRuntimeText.Replace($schemaAnchor, $schemaReplacement.TrimEnd())
 
     # Merge each contract field into the generated hashtable exactly once.
     $manifestPattern = '(?s)(\$manifest = \[ordered\]@\{\r?\n)(.*?)(\r?\n[ \t]{0,4}\})'
