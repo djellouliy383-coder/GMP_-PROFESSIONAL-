@@ -535,14 +535,21 @@ jobs:
           if ($patchedTests -notmatch 'GMP_PROCDUMP_DIAGNOSTICS_V1' -or $patchedTests -notmatch 'GMP_PROCDUMP_LAUNCH_V1' -or $patchedTests -notmatch "'-x'" -or $patchedTests -notmatch 'GMP_QWEN_DUMP_SUMMARY_V1' -or $patchedTests -notmatch 'CMAKE_CXX_FLAGS_RELEASE=/O2 /Zi' -or $patchedTests -notmatch '2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5') { throw 'Source ZIP regression tests do not verify v12.4 Qwen dump decoding, private symbols, and ProcDump debugger-launch capture.' }
           Write-Host 'Source ZIP overlay, E5/Qwen argument separation, and startup diagnostics invariants passed.' -ForegroundColor Green
 
-      - name: Package patched v13.0 source archive
+      - name: Repair and verify C# and Avalonia source compatibility v13.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          ./scripts/patch-avalonia-compatibility-v13.3.ps1 -SourceRoot $sourceRoot
+
+      - name: Package patched v13.3 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Project_Monitoring_String_Fix_v13_0_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Avalonia_Compatibility_Repair_v13_3_Audited.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -550,11 +557,11 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v13.0 source archive
+      - name: Upload patched v13.3 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v4
         with:
-          name: GMP-NextGen-Source-v13.0
+          name: GMP-NextGen-Source-v13.3
           path: |
             ${{ runner.temp }}/GMP_NextGen_Project_Monitoring_String_Fix_v13_0_Audited.zip
             ${{ runner.temp }}/GMP_NextGen_Project_Monitoring_String_Fix_v13_0_Audited.zip.sha256
@@ -635,6 +642,14 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           Set-Location -LiteralPath $sourceRoot
           python scripts/run-python-tests.py
+
+      - name: Run C# solution preflight build before downloading large runtimes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          dotnet build (Join-Path $sourceRoot 'GMP_NextGen.sln') --configuration Release --nologo --verbosity minimal
+          if ($LASTEXITCODE -ne 0) { throw "C# solution preflight build failed with exit code $LASTEXITCODE." }
 
       # Restore any completed stage from earlier runs. A cache is saved after
       # every stage so the next run resumes instead of starting from zero.
