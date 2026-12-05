@@ -132,6 +132,15 @@ if ($staffText -match 'Width = new DataGridLength\((?:980|640|720)\)|MinWidth = 
 }
 Set-TextFile $staffWorkflowPath $staffText
 
+# Keep the source regression assertions aligned with the fully-qualified Avalonia enum names.
+$pythonTests = Get-ChildItem -LiteralPath $SourceRoot -Filter 'tests_*.py' -File -Recurse
+foreach ($testFile in $pythonTests) {
+    $testText = [IO.File]::ReadAllText($testFile.FullName)
+    $testPatched = $testText.Replace('FlowDirection.RightToLeft', 'Avalonia.Layout.FlowDirection.RightToLeft')
+    $testPatched = $testPatched.Replace('FlowDirection.LeftToRight', 'Avalonia.Layout.FlowDirection.LeftToRight')
+    if ($testPatched -ne $testText) { Set-TextFile $testFile.FullName $testPatched }
+}
+
 $factoryVerify = [IO.File]::ReadAllText($factoryPath)
 $recordVerify = [IO.File]::ReadAllText($recordDialogPath)
 $catalogueVerify = [IO.File]::ReadAllText($cataloguePath)
