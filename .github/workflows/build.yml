@@ -204,6 +204,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $prepareRuntimePath = Join-Path $sourceRoot 'scripts/prepare-offline-runtime.ps1'
           ./scripts/patch-crispembed-smoke.ps1 -SourceRoot $sourceRoot
           $patchedScript = Get-Content -LiteralPath $prepareRuntimePath -Raw
           if ($patchedScript -notmatch 'GMP_RUNTIME_MANIFEST_CONTRACT_V1' -or $patchedScript -notmatch 'networkPolicy = \$contractManifest\.networkPolicy' -or $patchedScript -notmatch 'components = \$contractManifest\.components' -or $patchedScript -notmatch 'chatStartup = \$contractManifest\.chatStartup' -or $patchedScript -notmatch 'embeddingRuntime = \$contractManifest\.embeddingRuntime') { throw 'Offline AI manifest contract preservation patch was not applied to the source archive.' }
