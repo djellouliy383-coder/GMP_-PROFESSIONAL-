@@ -529,68 +529,6 @@ if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
 } else {
     throw "Live workflow file is missing: $workflowSource"
 }
-# GMP_RUNTIME_MANIFEST_CONTRACT_V1: preserve the offline-AI contract when Stage All writes provenance.
-$prepareRuntimePath = Join-Path $SourceRoot 'scripts/prepare-offline-runtime.ps1'
-$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
-if (-not $prepareRuntimeText.Contains('GMP_RUNTIME_MANIFEST_CONTRACT_V1')) {
-    $manifestAnchor = '$manifest = [ordered]@{'
-    if (-not $prepareRuntimeText.Contains($manifestAnchor)) { throw 'Could not locate runtime provenance manifest construction.' }
-    $contractLoad = @'
-# GMP_RUNTIME_MANIFEST_CONTRACT_V1
-$contractManifestPath = Join-Path $runtime 'runtime-assets.json'
-if (-not (Test-Path -LiteralPath $contractManifestPath -PathType Leaf)) { throw 'Offline AI runtime contract template is missing before provenance generation.' }
-$contractManifest = Get-Content -LiteralPath $contractManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
-    if ($null -eq $contractManifest.PSObject.Properties[$requiredContractProperty]) { throw "Offline AI runtime contract is missing required property: $requiredContractProperty" }
-}
-'@
-    $prepareRuntimeText = $prepareRuntimeText.Replace($manifestAnchor, $contractLoad + [Environment]::NewLine + $manifestAnchor)
-    $schemaAnchor = '    schemaVersion = 1'
-    $schemaReplacement = @'
-    schemaVersion = 1
-    runtimeProfile = $contractManifest.runtimeProfile
-    networkPolicy = $contractManifest.networkPolicy
-    components = $contractManifest.components
-    fallbacks = $contractManifest.fallbacks
-    releaseGate = $contractManifest.releaseGate
-    chatStartup = $contractManifest.chatStartup
-'@
-    if (-not $prepareRuntimeText.Contains($schemaAnchor)) { throw 'Could not locate schemaVersion in runtime provenance manifest.' }
-    $prepareRuntimeText = $prepareRuntimeText.Replace($schemaAnchor, $schemaReplacement.TrimEnd())
-
-    # Merge each contract field into the generated hashtable exactly once.
-    $manifestPattern = '(?s)(\$manifest = \[ordered\]@\{\r?\n)(.*?)(\r?\n[ \t]{0,4}\})'
-    $manifestMatch = [regex]::Match($prepareRuntimeText, $manifestPattern)
-    if (-not $manifestMatch.Success) { throw 'Could not isolate the generated runtime provenance hashtable.' }
-    $manifestBody = $manifestMatch.Groups[2].Value
-    foreach ($contractField in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
-        $fieldPattern = '(?m)^(?<indent>[ \t]*)' + [regex]::Escape($contractField) + '[ \t]*=[ \t]*[^\r\n]*$'
-        $fieldMatches = [regex]::Matches($manifestBody, $fieldPattern)
-        if ($fieldMatches.Count -gt 1) { throw "Runtime provenance has duplicate '$contractField' keys before contract merge." }
-        if ($fieldMatches.Count -eq 1) {
-            $manifestBody = [regex]::Replace($manifestBody, $fieldPattern, [System.Text.RegularExpressions.MatchEvaluator]{
-                param($match)
-                $match.Groups['indent'].Value + $contractField + ' = $contractManifest.' + $contractField
-            }, 1)
-        } else {
-            $manifestBody = $manifestBody.TrimEnd() + [Environment]::NewLine + '    ' + $contractField + ' = $contractManifest.' + $contractField
-        }
-    }
-    $mergedManifest = $manifestMatch.Groups[1].Value + $manifestBody + $manifestMatch.Groups[3].Value
-    $prepareRuntimeText = $prepareRuntimeText.Substring(0, $manifestMatch.Index) + $mergedManifest + $prepareRuntimeText.Substring($manifestMatch.Index + $manifestMatch.Length)
-    Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
-}
-$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
-foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
-    if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
-}
-
-$patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
-if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
-    Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
-}
-Write-Host 'Applied Qwen no-think and runtime-manifest contract preservation v12.1; synchronized embedded workflow.' -ForegroundColor Green
-
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
             $chatServer.Refresh()
@@ -701,7 +639,7 @@ $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
 }
-Write-Host 'Applied CrispEmbed API, Qwen dump diagnostics, and verified shared-CRT fix v11.1; synchronized embedded workflow.' -ForegroundColor Green
+Write-Host 'Applied Qwen no-think, runtime-manifest contract v12.1, and shared-CRT fixes; synchronized source archive.' -ForegroundColor Green
 
 $exitCheckNew = @'
             $chatServer.WaitForExit(0) | Out-Null
@@ -1050,6 +988,63 @@ if (-not $testText.Contains('GMP_QWEN_NO_THINK_V12')) {
     $testText = $testText.Replace($noThinkAnchor, $noThinkAnchor + [Environment]::NewLine + $noThinkAssertions.TrimEnd())
     Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
 }
+
+# GMP_RUNTIME_MANIFEST_CONTRACT_V1: preserve the offline-AI contract when Stage All writes provenance.
+$prepareRuntimePath = Join-Path $SourceRoot 'scripts/prepare-offline-runtime.ps1'
+$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
+if (-not $prepareRuntimeText.Contains('GMP_RUNTIME_MANIFEST_CONTRACT_V1')) {
+    $manifestAnchor = '$manifest = [ordered]@{'
+    if (-not $prepareRuntimeText.Contains($manifestAnchor)) { throw 'Could not locate runtime provenance manifest construction.' }
+    $contractLoad = @'
+# GMP_RUNTIME_MANIFEST_CONTRACT_V1
+$contractManifestPath = Join-Path $runtime 'runtime-assets.json'
+if (-not (Test-Path -LiteralPath $contractManifestPath -PathType Leaf)) { throw 'Offline AI runtime contract template is missing before provenance generation.' }
+$contractManifest = Get-Content -LiteralPath $contractManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($requiredContractProperty in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
+    if ($null -eq $contractManifest.PSObject.Properties[$requiredContractProperty]) { throw "Offline AI runtime contract is missing required property: $requiredContractProperty" }
+}
+'@
+    $prepareRuntimeText = $prepareRuntimeText.Replace($manifestAnchor, $contractLoad + [Environment]::NewLine + $manifestAnchor)
+    $schemaAnchor = '    schemaVersion = 1'
+    $schemaReplacement = @'
+    schemaVersion = 1
+    runtimeProfile = $contractManifest.runtimeProfile
+    networkPolicy = $contractManifest.networkPolicy
+    components = $contractManifest.components
+    fallbacks = $contractManifest.fallbacks
+    releaseGate = $contractManifest.releaseGate
+    chatStartup = $contractManifest.chatStartup
+'@
+    if (-not $prepareRuntimeText.Contains($schemaAnchor)) { throw 'Could not locate schemaVersion in runtime provenance manifest.' }
+    $prepareRuntimeText = $prepareRuntimeText.Replace($schemaAnchor, $schemaReplacement.TrimEnd())
+
+    # Merge each contract field into the generated hashtable exactly once.
+    $manifestPattern = '(?s)(\$manifest = \[ordered\]@\{\r?\n)(.*?)(\r?\n[ \t]{0,4}\})'
+    $manifestMatch = [regex]::Match($prepareRuntimeText, $manifestPattern)
+    if (-not $manifestMatch.Success) { throw 'Could not isolate the generated runtime provenance hashtable.' }
+    $manifestBody = $manifestMatch.Groups[2].Value
+    foreach ($contractField in @('runtimeProfile','networkPolicy','components','fallbacks','releaseGate','chatStartup','embeddingRuntime')) {
+        $fieldPattern = '(?m)^(?<indent>[ \t]*)' + [regex]::Escape($contractField) + '[ \t]*=[ \t]*[^\r\n]*$'
+        $fieldMatches = [regex]::Matches($manifestBody, $fieldPattern)
+        if ($fieldMatches.Count -gt 1) { throw "Runtime provenance has duplicate '$contractField' keys before contract merge." }
+        if ($fieldMatches.Count -eq 1) {
+            $manifestBody = [regex]::Replace($manifestBody, $fieldPattern, [System.Text.RegularExpressions.MatchEvaluator]{
+                param($match)
+                $match.Groups['indent'].Value + $contractField + ' = $contractManifest.' + $contractField
+            }, 1)
+        } else {
+            $manifestBody = $manifestBody.TrimEnd() + [Environment]::NewLine + '    ' + $contractField + ' = $contractManifest.' + $contractField
+        }
+    }
+    $mergedManifest = $manifestMatch.Groups[1].Value + $manifestBody + $manifestMatch.Groups[3].Value
+    $prepareRuntimeText = $prepareRuntimeText.Substring(0, $manifestMatch.Index) + $mergedManifest + $prepareRuntimeText.Substring($manifestMatch.Index + $manifestMatch.Length)
+    Set-Content -LiteralPath $prepareRuntimePath -Value $prepareRuntimeText -Encoding utf8
+}
+$prepareRuntimeText = Get-Content -LiteralPath $prepareRuntimePath -Raw
+foreach ($requiredManifestField in @('GMP_RUNTIME_MANIFEST_CONTRACT_V1','networkPolicy = $contractManifest.networkPolicy','components = $contractManifest.components','chatStartup = $contractManifest.chatStartup','embeddingRuntime = $contractManifest.embeddingRuntime')) {
+    if (-not $prepareRuntimeText.Contains($requiredManifestField)) { throw "Runtime manifest contract preservation patch is incomplete: $requiredManifestField" }
+}
+
 
 $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
