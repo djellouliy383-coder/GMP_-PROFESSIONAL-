@@ -289,6 +289,7 @@ function Update-TestAssertion([string]$FileName, [string]$Old, [string]$New) {
 
 Update-TestAssertion 'tests_approved_docx_manifest_semantic_integrity_ref77.py' 'suggestedFields.Contains(mapping.FieldName, StringComparer.Ordinal)' 'suggestedFields.Contains(fieldName, StringComparer.Ordinal)'
 Update-TestAssertion 'tests_approved_docx_manifest_semantic_integrity_ref77.py' 'CreateCandidateId(mapping.PartName, mapping.Location, normalizedLabel)' 'CreateCandidateId(partName, location, normalizedLabel)'
+Update-TestAssertion 'tests_approved_docx_manifest_semantic_integrity_ref77.py' 'mapping.CandidateId, expectedCandidateId' 'candidateId, expectedCandidateId'
 Update-TestAssertion 'tests_document_template_manifest_loading_batch69.py' 'AllowedFields.Contains(mapping.FieldName' 'AllowedFields.Contains(fieldName'
 Update-TestAssertion 'tests_document_template_manifest_loading_batch69.py' 'candidateIds.Add(mapping.CandidateId)' 'candidateIds.Add(candidateId)'
 Update-TestAssertion 'tests_build_pipeline.py' 'upload-artifact@v4' 'upload-artifact@v6'
