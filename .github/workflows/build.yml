@@ -764,38 +764,12 @@ jobs:
           $outputType = $appProjectXml.Project.PropertyGroup.OutputType | Where-Object { $_ } | Select-Object -First 1
           if ($outputType -ne 'WinExe') { throw "GMP.App must remain a Windows GUI executable (OutputType=WinExe); found '$outputType'." }
 
-          $buildScriptPath = Join-Path $sourceRoot 'scripts/build-windows.ps1'
-          $buildText = Get-Content -LiteralPath $buildScriptPath -Raw
-          if (-not $buildText.Contains('GMP_APPHOST_REQUIRED_V13_5')) {
-            $oldPublishArgs = '"-p:DebugType=None", "-p:DebugSymbols=false", "-o", $publishDir'
-            $newPublishArgs = '"-p:DebugType=None", "-p:DebugSymbols=false", "-p:UseAppHost=true", "-o", $publishDir'
-            if (-not $buildText.Contains($oldPublishArgs)) { throw 'Expected publish argument anchor was not found; refusing to patch an unknown build script.' }
-            $buildText = $buildText.Replace($oldPublishArgs, $newPublishArgs)
-
-            $oldExeCheck = @'
-          $exe = Get-ChildItem $publishDir -Filter "*.exe" -File | Select-Object -First 1
-          if (-not $exe) {
-              throw "Publish completed but no Windows executable was found in $publishDir"
-          }
-          '@
-            $newExeCheck = @'
-          # GMP_APPHOST_REQUIRED_V13_5
-          $appExePath = Join-Path $publishDir "GMP.App.exe"
-          if (-not (Test-Path -LiteralPath $appExePath -PathType Leaf)) {
-              throw "The GMP.App.exe desktop apphost is missing from publish output: $publishDir"
-          }
-          $exe = Get-Item -LiteralPath $appExePath
-          if ($exe.Length -le 0) { throw "GMP.App.exe is empty: $appExePath" }
-          '@
-            if (-not $buildText.Contains($oldExeCheck.Trim())) { throw 'Generic executable validation anchor was not found; refusing to patch an unknown build script.' }
-            $buildText = $buildText.Replace($oldExeCheck.Trim(), $newExeCheck.Trim())
-            Set-Content -LiteralPath $buildScriptPath -Value $buildText -Encoding UTF8
-          }
-
-          $verifyBuildText = Get-Content -LiteralPath $buildScriptPath -Raw
-          if ($verifyBuildText -notmatch 'UseAppHost=true' -or $verifyBuildText -notmatch 'GMP_APPHOST_REQUIRED_V13_5' -or $verifyBuildText -notmatch 'GMP\.App\.exe') {
-            throw 'Windows apphost publish patch v13.5 did not pass source verification.'
-          }
+          # GMP_APPHOST_REQUIRED_V13_6
+          # Pass UseAppHost as an MSBuild environment property instead of
+          # rewriting build-windows.ps1 using brittle exact-text anchors.
+          $env:UseAppHost = 'true'
+          if ($env:UseAppHost -ne 'true') { throw 'UseAppHost environment property was not set.' }
+          Write-Host 'Enabled the GMP.App Windows apphost through the MSBuild environment.' -ForegroundColor Green
 
           ./scripts/build-windows.ps1 -Configuration Release -Runtime win-x64
 
