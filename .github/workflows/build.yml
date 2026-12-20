@@ -713,7 +713,7 @@ jobs:
             ${{ runner.temp }}/gmp-offline-runtime
           key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-llama
 
-      # GMP_CRISPEMBED_WINSOCK_LINK_FIX_V13_6
+      # GMP_CRISPEMBED_WINSOCK_LINK_FIX_V13_7
       - name: Build CrispEmbed E5 runtime and download multilingual E5 model
         shell: pwsh
         run: |
