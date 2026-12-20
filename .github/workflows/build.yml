@@ -544,14 +544,103 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-avalonia-compatibility-v13.4.ps1 -SourceRoot $sourceRoot
 
-      - name: Package patched v13.4 source archive
+      - name: Apply Windows apphost and source formatting v13.7
+        if: success() && steps.source.outputs.source_root != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          # Require the actual Avalonia desktop apphost and verify it is inside the delivered ZIP.
+          $appProject = Join-Path $sourceRoot 'GMP.App/GMP.App.csproj'
+          [xml]$appProjectXml = Get-Content -LiteralPath $appProject -Raw
+          $outputType = $appProjectXml.Project.PropertyGroup.OutputType | Where-Object { $_ } | Select-Object -First 1
+          if ($outputType -ne 'WinExe') { throw "GMP.App must remain a Windows GUI executable (OutputType=WinExe); found '$outputType'." }
+
+          # GMP_APPHOST_REQUIRED_V13_7
+          # Patch the actual publish arguments and launcher check by structure, not brittle whole-block text.
+          $env:UseAppHost = 'true'
+          $buildScriptPath = Join-Path $sourceRoot 'scripts/build-windows.ps1'
+          $buildText = Get-Content -LiteralPath $buildScriptPath -Raw
+          if (-not $buildText.Contains('GMP_APPHOST_REQUIRED_V13_7')) {
+            $publishPattern = '(?m)"-p:DebugType=None",[ \t]*"-p:DebugSymbols=false",[ \t]*"-o",[ \t]*\$publishDir'
+            $publishMatches = [regex]::Matches($buildText, $publishPattern)
+            if ($publishMatches.Count -ne 1) { throw "Expected one publish-argument block; found $($publishMatches.Count). Refusing to patch an unknown build script." }
+            $publishReplacement = '"-p:DebugType=None", "-p:DebugSymbols=false", "-p:UseAppHost=true", "-o", $publishDir'
+            $buildText = [regex]::Replace($buildText, $publishPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $publishReplacement }, 1)
+
+            $exePattern = '(?m)^[ \t]*\$exe[ \t]*=[ \t]*Get-ChildItem[ \t]+\$publishDir[ \t]+-Filter[ \t]+"\*\.exe"[ \t]+-File[ \t]*\|[ \t]*Select-Object[ \t]+-First[ \t]+1[ \t]*\r?\n^[ \t]*if[ \t]*\([ \t]*-not[ \t]+\$exe[ \t]*\)[ \t]*\{[ \t]*\r?\n[ \t]*throw[ \t]+"Publish completed but no Windows executable was found in \$publishDir"[ \t]*\r?\n^[ \t]*\}'
+            $exeMatches = [regex]::Matches($buildText, $exePattern)
+            if ($exeMatches.Count -ne 1) { throw "Expected one generic executable-selection block; found $($exeMatches.Count). Refusing to patch an unknown build script." }
+            $exeReplacement = @'
+          # GMP_APPHOST_REQUIRED_V13_7
+          $appExePath = Join-Path $publishDir "GMP.App.exe"
+          if (-not (Test-Path -LiteralPath $appExePath -PathType Leaf)) {
+              throw "The GMP.App.exe desktop apphost is missing from publish output: $publishDir"
+          }
+          $exe = Get-Item -LiteralPath $appExePath
+          if ($exe.Length -le 0) { throw "GMP.App.exe is empty: $appExePath" }
+          '@
+            $buildText = [regex]::Replace($buildText, $exePattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exeReplacement.TrimEnd() }, 1)
+            Set-Content -LiteralPath $buildScriptPath -Value $buildText -Encoding UTF8
+          }
+          $verifyBuildText = Get-Content -LiteralPath $buildScriptPath -Raw
+          if ($verifyBuildText -notmatch 'UseAppHost=true' -or $verifyBuildText -notmatch 'GMP_APPHOST_REQUIRED_V13_7' -or $verifyBuildText -notmatch 'GMP\.App\.exe') {
+            throw 'Windows apphost patch v13.7 did not pass source verification.'
+          }
+          # Update the source-contract assertion to validate the application apphost, not an arbitrary EXE.
+          $buildTestPath = Join-Path $sourceRoot 'tests_build_pipeline.py'
+          $buildTestText = Get-Content -LiteralPath $buildTestPath -Raw
+          $oldExeAssertion = "            '*.exe',"
+          $newExeAssertions = "            'GMP_APPHOST_REQUIRED_V13_7',`r`n            'GMP.App.exe',"
+          if (-not $buildTestText.Contains($newExeAssertions)) {
+            if (-not $buildTestText.Contains($oldExeAssertion)) { throw 'Build-pipeline executable assertion anchor was not found.' }
+            $buildTestText = $buildTestText.Replace($oldExeAssertion, $newExeAssertions)
+            Set-Content -LiteralPath $buildTestPath -Value $buildTestText -Encoding UTF8
+          }
+          $buildTestVerify = Get-Content -LiteralPath $buildTestPath -Raw
+          if (-not $buildTestVerify.Contains('GMP_APPHOST_REQUIRED_V13_7') -or -not $buildTestVerify.Contains('GMP.App.exe')) {
+            throw 'Build-pipeline regression test does not validate the GMP.App.exe launcher.'
+          }
+
+          Write-Host 'Verified GMP.App.exe apphost publish and launcher selection.' -ForegroundColor Green
+
+          # GMP_SOURCE_FORMAT_NORMALIZATION_V1
+          # Normalize source-code whitespace/line endings only. Preserve legal originals,
+          # reference samples, generated binaries, model files and licensed assets byte-for-byte.
+          $formatExtensions = @('.cs', '.py', '.ps1', '.csproj', '.sln', '.yml')
+          $formatExcluded = @('.git', '.pytest_cache', 'bin', 'obj', 'artifacts', 'legal-library', 'reference-library')
+          $formatFiles = Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object {
+            $relative = [IO.Path]::GetRelativePath($sourceRoot, $_.FullName)
+            $parts = $relative -split '[\\/]'
+            ($formatExtensions -contains $_.Extension.ToLowerInvariant()) -and
+              -not ($parts | Where-Object { $formatExcluded -contains $_ })
+          }
+          $formatChanged = 0
+          foreach ($formatFile in $formatFiles) {
+            $originalText = [IO.File]::ReadAllText($formatFile.FullName)
+            $normalizedText = $originalText.Replace("`r`n", "`n").Replace("`r", "`n")
+            $formatLines = $normalizedText.Split([char]10)
+            for ($lineIndex = 0; $lineIndex -lt $formatLines.Length; $lineIndex++) {
+              $formatLines[$lineIndex] = $formatLines[$lineIndex].TrimEnd([char[]]@([char]32, [char]9))
+            }
+            $normalizedText = [string]::Join([Environment]::NewLine, $formatLines)
+            $normalizedText = $normalizedText.TrimEnd([char[]]@([char]10, [char]13)) + [Environment]::NewLine
+            if ($normalizedText -cne $originalText) {
+              [IO.File]::WriteAllText($formatFile.FullName, $normalizedText, [System.Text.UTF8Encoding]::new($false))
+              $formatChanged++
+            }
+          }
+          Write-Host "Normalized source formatting in $formatChanged code/config files; legal and reference originals were excluded." -ForegroundColor Green
+
+
+      - name: Package patched v13.7 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Audited_v13_7.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -559,14 +648,14 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v13.4 source archive
+      - name: Upload patched v13.7 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v6
         with:
-          name: GMP-NextGen-Source-v13.4
+          name: GMP-NextGen-Source-v13.7
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Audited_v13_7.zip
+            ${{ runner.temp }}/GMP_NextGen_Audited_v13_7.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
@@ -758,88 +847,6 @@ jobs:
 
           # GMP_APPHOST_REQUIRED_V13_5
           # The previous build accepted the first arbitrary runtime EXE (for example createdump.exe).
-          # Require the actual Avalonia desktop apphost and verify it is inside the delivered ZIP.
-          $appProject = Join-Path $sourceRoot 'GMP.App/GMP.App.csproj'
-          [xml]$appProjectXml = Get-Content -LiteralPath $appProject -Raw
-          $outputType = $appProjectXml.Project.PropertyGroup.OutputType | Where-Object { $_ } | Select-Object -First 1
-          if ($outputType -ne 'WinExe') { throw "GMP.App must remain a Windows GUI executable (OutputType=WinExe); found '$outputType'." }
-
-          # GMP_APPHOST_REQUIRED_V13_7
-          # Patch the actual publish arguments and launcher check by structure, not brittle whole-block text.
-          $env:UseAppHost = 'true'
-          $buildScriptPath = Join-Path $sourceRoot 'scripts/build-windows.ps1'
-          $buildText = Get-Content -LiteralPath $buildScriptPath -Raw
-          if (-not $buildText.Contains('GMP_APPHOST_REQUIRED_V13_7')) {
-            $publishPattern = '(?m)"-p:DebugType=None",[ \t]*"-p:DebugSymbols=false",[ \t]*"-o",[ \t]*\$publishDir'
-            $publishMatches = [regex]::Matches($buildText, $publishPattern)
-            if ($publishMatches.Count -ne 1) { throw "Expected one publish-argument block; found $($publishMatches.Count). Refusing to patch an unknown build script." }
-            $publishReplacement = '"-p:DebugType=None", "-p:DebugSymbols=false", "-p:UseAppHost=true", "-o", $publishDir'
-            $buildText = [regex]::Replace($buildText, $publishPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $publishReplacement }, 1)
-
-            $exePattern = '(?m)^[ \t]*\$exe[ \t]*=[ \t]*Get-ChildItem[ \t]+\$publishDir[ \t]+-Filter[ \t]+"\*\.exe"[ \t]+-File[ \t]*\|[ \t]*Select-Object[ \t]+-First[ \t]+1[ \t]*\r?\n^[ \t]*if[ \t]*\([ \t]*-not[ \t]+\$exe[ \t]*\)[ \t]*\{[ \t]*\r?\n[ \t]*throw[ \t]+"Publish completed but no Windows executable was found in \$publishDir"[ \t]*\r?\n^[ \t]*\}'
-            $exeMatches = [regex]::Matches($buildText, $exePattern)
-            if ($exeMatches.Count -ne 1) { throw "Expected one generic executable-selection block; found $($exeMatches.Count). Refusing to patch an unknown build script." }
-            $exeReplacement = @'
-          # GMP_APPHOST_REQUIRED_V13_7
-          $appExePath = Join-Path $publishDir "GMP.App.exe"
-          if (-not (Test-Path -LiteralPath $appExePath -PathType Leaf)) {
-              throw "The GMP.App.exe desktop apphost is missing from publish output: $publishDir"
-          }
-          $exe = Get-Item -LiteralPath $appExePath
-          if ($exe.Length -le 0) { throw "GMP.App.exe is empty: $appExePath" }
-          '@
-            $buildText = [regex]::Replace($buildText, $exePattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exeReplacement.TrimEnd() }, 1)
-            Set-Content -LiteralPath $buildScriptPath -Value $buildText -Encoding UTF8
-          }
-          $verifyBuildText = Get-Content -LiteralPath $buildScriptPath -Raw
-          if ($verifyBuildText -notmatch 'UseAppHost=true' -or $verifyBuildText -notmatch 'GMP_APPHOST_REQUIRED_V13_7' -or $verifyBuildText -notmatch 'GMP\.App\.exe') {
-            throw 'Windows apphost patch v13.7 did not pass source verification.'
-          }
-          # Update the source-contract assertion to validate the application apphost, not an arbitrary EXE.
-          $buildTestPath = Join-Path $sourceRoot 'tests_build_pipeline.py'
-          $buildTestText = Get-Content -LiteralPath $buildTestPath -Raw
-          $oldExeAssertion = "            '*.exe',"
-          $newExeAssertions = "            'GMP_APPHOST_REQUIRED_V13_7',`r`n            'GMP.App.exe',"
-          if (-not $buildTestText.Contains($newExeAssertions)) {
-            if (-not $buildTestText.Contains($oldExeAssertion)) { throw 'Build-pipeline executable assertion anchor was not found.' }
-            $buildTestText = $buildTestText.Replace($oldExeAssertion, $newExeAssertions)
-            Set-Content -LiteralPath $buildTestPath -Value $buildTestText -Encoding UTF8
-          }
-          $buildTestVerify = Get-Content -LiteralPath $buildTestPath -Raw
-          if (-not $buildTestVerify.Contains('GMP_APPHOST_REQUIRED_V13_7') -or -not $buildTestVerify.Contains('GMP.App.exe')) {
-            throw 'Build-pipeline regression test does not validate the GMP.App.exe launcher.'
-          }
-
-          Write-Host 'Verified GMP.App.exe apphost publish and launcher selection.' -ForegroundColor Green
-
-          # GMP_SOURCE_FORMAT_NORMALIZATION_V1
-          # Normalize source-code whitespace/line endings only. Preserve legal originals,
-          # reference samples, generated binaries, model files and licensed assets byte-for-byte.
-          $formatExtensions = @('.cs', '.py', '.ps1', '.csproj', '.sln', '.yml')
-          $formatExcluded = @('.git', '.pytest_cache', 'bin', 'obj', 'artifacts', 'legal-library', 'reference-library')
-          $formatFiles = Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object {
-            $relative = [IO.Path]::GetRelativePath($sourceRoot, $_.FullName)
-            $parts = $relative -split '[\\/]'
-            ($formatExtensions -contains $_.Extension.ToLowerInvariant()) -and
-              -not ($parts | Where-Object { $formatExcluded -contains $_ })
-          }
-          $formatChanged = 0
-          foreach ($formatFile in $formatFiles) {
-            $originalText = [IO.File]::ReadAllText($formatFile.FullName)
-            $normalizedText = $originalText.Replace("`r`n", "`n").Replace("`r", "`n")
-            $formatLines = $normalizedText.Split([char]10)
-            for ($lineIndex = 0; $lineIndex -lt $formatLines.Length; $lineIndex++) {
-              $formatLines[$lineIndex] = $formatLines[$lineIndex].TrimEnd([char[]]@([char]32, [char]9))
-            }
-            $normalizedText = [string]::Join([Environment]::NewLine, $formatLines)
-            $normalizedText = $normalizedText.TrimEnd([char[]]@([char]10, [char]13)) + [Environment]::NewLine
-            if ($normalizedText -cne $originalText) {
-              [IO.File]::WriteAllText($formatFile.FullName, $normalizedText, [System.Text.UTF8Encoding]::new($false))
-              $formatChanged++
-            }
-          }
-          Write-Host "Normalized source formatting in $formatChanged code/config files; legal and reference originals were excluded." -ForegroundColor Green
-
           ./scripts/build-windows.ps1 -Configuration Release -Runtime win-x64
 
           $packagePath = Join-Path $sourceRoot 'artifacts/GMP-NextGen-win-x64.zip'
