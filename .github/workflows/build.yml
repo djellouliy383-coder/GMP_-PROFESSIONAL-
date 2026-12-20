@@ -713,7 +713,7 @@ jobs:
             ${{ runner.temp }}/gmp-offline-runtime
           key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-llama
 
-      # GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_8
+      # GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_9
       - name: Build CrispEmbed E5 runtime and download multilingual E5 model
         shell: pwsh
         run: |
