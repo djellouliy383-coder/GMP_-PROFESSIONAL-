@@ -564,113 +564,15 @@ $exitCheckNew = @'
 if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
 
 # GMP_CRISPEMBED_WINSOCK_LINK_FIX_V13_6
-# The MinGW-built httplib server uses Winsock APIs. Add ws2_32 as a C++
-# standard link dependency so MinGW emits it after object/library references.
-$crispConfigureAnchor = "Invoke-Native 'cmake' @('-S', $crispSource, '-B', $crispBuild, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=OFF', '-DCRISPEMBED_BUILD_SHARED=OFF', '-DGGML_NATIVE=OFF', '-DCRISPEMBED_NATIVE=OFF')"
+# CrispEmbed v0.17.21 uses cpp-httplib Winsock APIs on MinGW. Inject the
+# library into the actual CMake configure command in prepare-offline-runtime.ps1.
+$crispConfigureAnchor = "Invoke-Native 'cmake' @('-S', `$crispSource, '-B', `$crispBuild, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=OFF', '-DCRISPEMBED_BUILD_SHARED=OFF', '-DGGML_NATIVE=OFF', '-DCRISPEMBED_NATIVE=OFF')"
 $crispConfigurePatched = $crispConfigureAnchor.Replace("'-DCRISPEMBED_NATIVE=OFF')", "'-DCRISPEMBED_NATIVE=OFF', '-DCMAKE_CXX_STANDARD_LIBRARIES=-lws2_32')")
 if (-not $text.Contains($crispConfigurePatched)) {
-    if (-not $text.Contains($crispConfigureAnchor)) { throw 'CrispEmbed CMake configure anchor was not found for Winsock linking.' }
+    if (-not $text.Contains($crispConfigureAnchor)) { throw 'CrispEmbed CMake configure command was not found in prepare-offline-runtime.ps1.' }
     $text = $text.Replace($crispConfigureAnchor, $crispConfigurePatched)
 }
-if (-not $text.Contains($crispConfigurePatched)) {
-    throw 'CrispEmbed MinGW Winsock library patch could not be verified.'
-}
-
-Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
-
-# Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
-# The E5 embedding server must remain free of llama.cpp chat-server options.
-$testPath = Join-Path $SourceRoot 'tests_build_pipeline.py'
-if (-not (Test-Path -LiteralPath $testPath -PathType Leaf)) {
-    throw "Build-pipeline regression test file is missing from source ZIP: $testPath"
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$singleQuote = [string][char]39
-$oldTestAssertion = '        self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", prepare)'
-$expectedChatAssertion = 'self.assertIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", chat_args)'
-$expectedEmbeddingAssertion = 'self.assertNotIn("' + $singleQuote + '--load-mode' + $singleQuote + ', ' + $singleQuote + 'none' + $singleQuote + '", embedding_smoke)'
-if ($testText.Contains($oldTestAssertion)) {
-    $newTestAssertions = @'
-        self.assertNotIn("'--load-mode', 'none'", embedding_smoke)
-        chat_args = prepare[prepare.index("$chatArgs = @("):prepare.index("$chatServer = $null")]
-        self.assertIn("'--load-mode', 'none'", chat_args)
-        self.assertIn("'--parallel', '1'", chat_args)
-        self.assertIn("'-fit', 'off'", chat_args)
-        self.assertIn("'-lv', '5'", chat_args)
-'@
-    $testText = $testText.Replace($oldTestAssertion, $newTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$oldWerTestAnchor = '        self.assertIn("Get-ChatStartupDiagnostics", workflow)'
-$werTestAssertions = @'
-        self.assertIn("Get-ChatStartupDiagnostics", workflow)
-        self.assertIn("GMP_WER_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("'-e', '1', '-f', 'C0000409'", prepare)
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-        self.assertIn("Get-WinEvent", prepare)
-        self.assertIn("DumpType", prepare)
-        self.assertIn("local-chat-crash-events.txt", prepare)
-        self.assertIn("wer-dumps/*.dmp", workflow)
-        self.assertIn("local-chat-crash-events.txt", workflow)
-        self.assertIn("2026-12-04-qwen-procdump-launch-under-debugger-v9.9", workflow)
-'@
-if ($testText.Contains($oldWerTestAnchor) -and -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    $testText = $testText.Replace($oldWerTestAnchor, $werTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding utf8
-}
-$testText = Get-Content -LiteralPath $testPath -Raw
-$launchTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_LAUNCH_V1", prepare)
-        self.assertIn("'-x'", prepare)
-        self.assertIn("$chatServerPath", prepare)
-        self.assertIn("$chatProcDumpWatcher", prepare)
-'@
-$testText = $testText.Replace('        self.assertIn("[string]$chatServer.Id", prepare)', $launchTestAssertions.TrimEnd())
-$testText = $testText.Replace('2026-12-03-qwen-wer-crash-diagnostics-v9.6', $newRevision).Replace('2026-12-03-qwen-procdump-crash-capture-v9.7', $newRevision).Replace('2026-12-04-qwen-procdump-pid-attach-v9.8', $newRevision).Replace('GMP_PROCDUMP_WATCHER_START_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace('GMP_PROCDUMP_PID_ATTACH_V1', 'GMP_PROCDUMP_LAUNCH_V1').Replace("'-w', 'llama-server'", "'-x'").Replace('[string]$chatServer.Id', "'-x'")
-if (-not $testText.Contains('GMP_PROCDUMP_DIAGNOSTICS_V1')) {
-    $procdumpTestAnchor = '        self.assertIn("GMP_WER_EVENT_DIAGNOSTICS_V1", prepare)'
-    $procdumpTestAssertions = @'
-        self.assertIn("GMP_PROCDUMP_DIAGNOSTICS_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_WATCHER_START_V1", prepare)
-        self.assertIn("GMP_PROCDUMP_REPORT_V1", prepare)
-        self.assertIn("download.sysinternals.com/files/Procdump.zip", prepare)
-        self.assertIn("Get-AuthenticodeSignature", prepare)
-'@
-    if (-not $testText.Contains($procdumpTestAnchor)) { throw 'Could not locate WER test assertions to extend with ProcDump coverage.' }
-    $testText = $testText.Replace($procdumpTestAnchor, $procdumpTestAnchor + [Environment]::NewLine + $procdumpTestAssertions.TrimEnd())
-    Set-Content -LiteralPath $testPath -Value $testText -Encoding UTF8
-    $testText = Get-Content -LiteralPath $testPath -Raw
-}
-if (-not $testText.Contains($newRevision) -or -not $testText.Contains('GMP_PROCDUMP_LAUNCH_V1') -or -not $testText.Contains("'-e', '1', '-f', 'C0000409'") -or -not $testText.Contains("'-x'")) {
-    throw 'Source ZIP regression tests were not advanced to v9.9 ProcDump debugger-launch capture.'
-}
-if (-not $testText.Contains($expectedChatAssertion) -or -not $testText.Contains($expectedEmbeddingAssertion) -or
-    -not $testText.Contains('GMP_WER_DIAGNOSTICS_V1') -or -not $testText.Contains('GMP_WER_EVENT_DIAGNOSTICS_V1')) {
-    throw 'Build-pipeline regression tests do not verify Qwen/E5 argument separation and Windows crash diagnostics.'
-}
-
-# Keep the regenerated source archive self-contained and aligned with the live workflow.
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$workflowSource = Join-Path $repoRoot '.github/workflows/build.yml'
-$workflowTarget = Join-Path $SourceRoot '.github/workflows/build.yml'
-if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
-    $workflowTargetDirectory = Split-Path -Parent $workflowTarget
-    New-Item -ItemType Directory -Force -Path $workflowTargetDirectory | Out-Null
-    Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
-} else {
-    throw "Live workflow file is missing: $workflowSource"
-}
-
+if (-not $text.Contains($crispConfigurePatched)) { throw 'CrispEmbed MinGW Winsock library patch could not be verified.' }
 $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
 if ([IO.Path]::GetFullPath($PSCommandPath) -ne [IO.Path]::GetFullPath($patchTarget)) {
     Copy-Item -LiteralPath $PSCommandPath -Destination $patchTarget -Force
