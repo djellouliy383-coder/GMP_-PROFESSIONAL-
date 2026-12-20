@@ -563,6 +563,19 @@ $exitCheckNew = @'
 '@
 if ($text -match $exitCheckPattern) { $text = [regex]::Replace($text, $exitCheckPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exitCheckNew.TrimEnd() }, 1) }
 
+# GMP_CRISPEMBED_WINSOCK_LINK_FIX_V13_6
+# The MinGW-built httplib server uses Winsock APIs. Add ws2_32 as a C++
+# standard link dependency so MinGW emits it after object/library references.
+$crispConfigureAnchor = "Invoke-Native 'cmake' @('-S', $crispSource, '-B', $crispBuild, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=OFF', '-DCRISPEMBED_BUILD_SHARED=OFF', '-DGGML_NATIVE=OFF', '-DCRISPEMBED_NATIVE=OFF')"
+$crispConfigurePatched = $crispConfigureAnchor.Replace("'-DCRISPEMBED_NATIVE=OFF')", "'-DCRISPEMBED_NATIVE=OFF', '-DCMAKE_CXX_STANDARD_LIBRARIES=-lws2_32')")
+if (-not $text.Contains($crispConfigurePatched)) {
+    if (-not $text.Contains($crispConfigureAnchor)) { throw 'CrispEmbed CMake configure anchor was not found for Winsock linking.' }
+    $text = $text.Replace($crispConfigureAnchor, $crispConfigurePatched)
+}
+if (-not $text.Contains($crispConfigurePatched)) {
+    throw 'CrispEmbed MinGW Winsock library patch could not be verified.'
+}
+
 Set-Content -LiteralPath $scriptPath -Value $text -Encoding utf8
 
 # Keep the source ZIP's regression test aligned with the Qwen-only startup flags.
@@ -656,19 +669,6 @@ if (Test-Path -LiteralPath $workflowSource -PathType Leaf) {
     Copy-Item -LiteralPath $workflowSource -Destination $workflowTarget -Force
 } else {
     throw "Live workflow file is missing: $workflowSource"
-}
-
-# GMP_CRISPEMBED_WINSOCK_LINK_FIX_V13_6
-# The MinGW-built httplib server uses Winsock APIs. Add ws2_32 as a C++
-# standard link dependency so MinGW emits it after object/library references.
-$crispConfigureAnchor = "Invoke-Native 'cmake' @('-S', $crispSource, '-B', $crispBuild, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_SHARED_LIBS=OFF', '-DCRISPEMBED_BUILD_SHARED=OFF', '-DGGML_NATIVE=OFF', '-DCRISPEMBED_NATIVE=OFF')"
-$crispConfigurePatched = $crispConfigureAnchor.Replace("'-DCRISPEMBED_NATIVE=OFF')", "'-DCRISPEMBED_NATIVE=OFF', '-DCMAKE_CXX_STANDARD_LIBRARIES=-lws2_32')")
-if (-not $text.Contains($crispConfigurePatched)) {
-    if (-not $text.Contains($crispConfigureAnchor)) { throw 'CrispEmbed CMake configure anchor was not found for Winsock linking.' }
-    $text = $text.Replace($crispConfigureAnchor, $crispConfigurePatched)
-}
-if (-not $text.Contains($crispConfigurePatched)) {
-    throw 'CrispEmbed MinGW Winsock library patch could not be verified.'
 }
 
 $patchTarget = Join-Path $SourceRoot 'scripts/patch-crispembed-smoke.ps1'
