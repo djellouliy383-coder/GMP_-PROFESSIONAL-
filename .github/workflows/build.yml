@@ -797,6 +797,34 @@ jobs:
           }
           Write-Host 'Verified GMP.App.exe apphost publish and launcher selection.' -ForegroundColor Green
 
+          # GMP_SOURCE_FORMAT_NORMALIZATION_V1
+          # Normalize source-code whitespace/line endings only. Preserve legal originals,
+          # reference samples, generated binaries, model files and licensed assets byte-for-byte.
+          $formatExtensions = @('.cs', '.py', '.ps1', '.csproj', '.sln', '.yml')
+          $formatExcluded = @('.git', '.pytest_cache', 'bin', 'obj', 'artifacts', 'legal-library', 'reference-library')
+          $formatFiles = Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object {
+            $relative = [IO.Path]::GetRelativePath($sourceRoot, $_.FullName)
+            $parts = $relative -split '[\\/]'
+            ($formatExtensions -contains $_.Extension.ToLowerInvariant()) -and
+              -not ($parts | Where-Object { $formatExcluded -contains $_ })
+          }
+          $formatChanged = 0
+          foreach ($formatFile in $formatFiles) {
+            $originalText = [IO.File]::ReadAllText($formatFile.FullName)
+            $normalizedText = $originalText.Replace("`r`n", "`n").Replace("`r", "`n")
+            $formatLines = $normalizedText.Split([char]10)
+            for ($lineIndex = 0; $lineIndex -lt $formatLines.Length; $lineIndex++) {
+              $formatLines[$lineIndex] = $formatLines[$lineIndex].TrimEnd([char[]]@([char]32, [char]9))
+            }
+            $normalizedText = [string]::Join([Environment]::NewLine, $formatLines)
+            $normalizedText = $normalizedText.TrimEnd([char[]]@([char]10, [char]13)) + [Environment]::NewLine
+            if ($normalizedText -cne $originalText) {
+              [IO.File]::WriteAllText($formatFile.FullName, $normalizedText, [System.Text.UTF8Encoding]::new($false))
+              $formatChanged++
+            }
+          }
+          Write-Host "Normalized source formatting in $formatChanged code/config files; legal and reference originals were excluded." -ForegroundColor Green
+
           ./scripts/build-windows.ps1 -Configuration Release -Runtime win-x64
 
           $packagePath = Join-Path $sourceRoot 'artifacts/GMP-NextGen-win-x64.zip'
