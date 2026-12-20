@@ -795,6 +795,21 @@ jobs:
           if ($verifyBuildText -notmatch 'UseAppHost=true' -or $verifyBuildText -notmatch 'GMP_APPHOST_REQUIRED_V13_7' -or $verifyBuildText -notmatch 'GMP\.App\.exe') {
             throw 'Windows apphost patch v13.7 did not pass source verification.'
           }
+          # Update the source-contract assertion to validate the application apphost, not an arbitrary EXE.
+          $buildTestPath = Join-Path $sourceRoot 'tests_build_pipeline.py'
+          $buildTestText = Get-Content -LiteralPath $buildTestPath -Raw
+          $oldExeAssertion = "            '*.exe',"
+          $newExeAssertions = "            'GMP_APPHOST_REQUIRED_V13_7',`r`n            'GMP.App.exe',"
+          if (-not $buildTestText.Contains($newExeAssertions)) {
+            if (-not $buildTestText.Contains($oldExeAssertion)) { throw 'Build-pipeline executable assertion anchor was not found.' }
+            $buildTestText = $buildTestText.Replace($oldExeAssertion, $newExeAssertions)
+            Set-Content -LiteralPath $buildTestPath -Value $buildTestText -Encoding UTF8
+          }
+          $buildTestVerify = Get-Content -LiteralPath $buildTestPath -Raw
+          if (-not $buildTestVerify.Contains('GMP_APPHOST_REQUIRED_V13_7') -or -not $buildTestVerify.Contains('GMP.App.exe')) {
+            throw 'Build-pipeline regression test does not validate the GMP.App.exe launcher.'
+          }
+
           Write-Host 'Verified GMP.App.exe apphost publish and launcher selection.' -ForegroundColor Green
 
           # GMP_SOURCE_FORMAT_NORMALIZATION_V1
