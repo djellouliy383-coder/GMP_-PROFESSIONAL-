@@ -27,21 +27,20 @@ if (-not $monitoringText.Contains($varianceFixed)) { throw 'ProjectMonitoringCal
 
 $text = Get-Content -LiteralPath $scriptPath -Raw
 
-# GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_8
-# Use the exact license files checked out with the pinned CrispEmbed tag and ggml
-# submodule. The raw.githubusercontent.com URLs for this tag can return 404.
-$licenseDownloadAnchor = @'
-Save-Download -Url "https://raw.githubusercontent.com/CrispStrobe/CrispEmbed/$crispTag/LICENSE" -Path (Join-Path $licenses 'CrispEmbed-LICENSE.txt') -MinimumBytes 1
-Save-Download -Url "https://raw.githubusercontent.com/CrispStrobe/CrispEmbed/$crispTag/ggml/LICENSE" -Path (Join-Path $licenses 'CrispEmbed-ggml-LICENSE.txt') -MinimumBytes 1
-'@
+# GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_9
+# Replace the pinned-tag raw GitHub license downloads by copies from the exact
+# CrispEmbed checkout already used for compilation. Match commands by URL rather
+# than assuming a particular PowerShell helper or line formatting.
+$licenseDownloadPattern = '(?m)^[^\r\n]*raw\.githubusercontent\.com/CrispStrobe/CrispEmbed/[^\r\n]*LICENSE[^\r\n]*$'
+$licenseDownloadMatches = [regex]::Matches($text, $licenseDownloadPattern)
 $licenseLocalCopyBlock = @'
-# GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_8
+# GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_9
 $crispLicenseSource = Join-Path $crispSource 'LICENSE'
 $ggmlLicenseSource = Join-Path $crispSource 'ggml/LICENSE'
 $crispLicenseTarget = Join-Path $licenses 'CrispEmbed-LICENSE.txt'
 $ggmlLicenseTarget = Join-Path $licenses 'CrispEmbed-ggml-LICENSE.txt'
 foreach ($licensePair in @(
-    @{ Source = $crispLicenseSource; Target = $crispLicenseTarget; Name = 'CrispEmbed MIT license' },
+    @{ Source = $crispLicenseSource; Target = $crispLicenseTarget; Name = 'CrispEmbed license' },
     @{ Source = $ggmlLicenseSource; Target = $ggmlLicenseTarget; Name = 'ggml license' }
 )) {
     if (-not (Test-Path -LiteralPath $licensePair.Source -PathType Leaf)) {
@@ -51,17 +50,20 @@ foreach ($licensePair in @(
         throw "Pinned source checkout contains an empty $($licensePair.Name): $($licensePair.Source)"
     }
     Copy-Item -LiteralPath $licensePair.Source -Destination $licensePair.Target -Force
-    Write-Host "Staged $($licensePair.Name) from the pinned source checkout." -ForegroundColor Green
+    Write-Host "Staged $($licensePair.Name) from pinned source." -ForegroundColor Green
 }
 '@
-if ($text.Contains($licenseDownloadAnchor)) {
-    $text = $text.Replace($licenseDownloadAnchor, $licenseLocalCopyBlock)
-} elseif (-not $text.Contains('GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_8')) {
-    throw 'Could not locate the two CrispEmbed license download commands for local-source replacement.'
+if ($licenseDownloadMatches.Count -eq 2) {
+    $first = $licenseDownloadMatches[0]
+    $last = $licenseDownloadMatches[1]
+    $text = $text.Substring(0, $first.Index) + $licenseLocalCopyBlock + $text.Substring($last.Index + $last.Length)
+} elseif ($text.Contains('GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_9')) {
+    # Idempotent: the overlay has already been applied to this source script.
+} else {
+    throw "Expected exactly two pinned CrispEmbed raw license download commands; found $($licenseDownloadMatches.Count)."
 }
-if (-not $text.Contains('GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_8') -or
-    $text.Contains('raw.githubusercontent.com/CrispStrobe/CrispEmbed/$crispTag/LICENSE')) {
-    throw 'CrispEmbed license staging patch could not be verified.'
+if ($text -match 'raw\.githubusercontent\.com/CrispStrobe/CrispEmbed/[^\r\n]*LICENSE') {
+    throw 'A pinned CrispEmbed raw license download remains after local-copy patch.'
 }
 $oldRevision = '2026-12-03-qwen-chat-model-integrity-and-crash-diagnostics-v9.2'
 $previousRevision = '2026-12-03-crispembed-openai-embedding-smoke-v9.3'
