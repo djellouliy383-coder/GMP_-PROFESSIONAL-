@@ -74,7 +74,7 @@ jobs:
 
       - name: Install Python test runner
         shell: pwsh
-        run: python -m pip install --disable-pip-version-check pytest
+        run: python -m pip install --disable-pip-version-check pytest pillow
 
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v5
@@ -507,6 +507,8 @@ jobs:
 
           # GMP_RUNTIME_DATABASE_SIDEBAR_OVERLAY_V13_8
           ./scripts/patch-runtime-db-sidebar-v13.8.ps1 -SourceRoot $sourceRoot
+          # GMP_EFCORE_SNAPSHOT_MIGRATION_FIX_V13_9
+          ./scripts/patch-efcore-snapshot-migration-v13.9.ps1 -SourceRoot $sourceRoot
 
 
 
@@ -867,7 +869,7 @@ jobs:
           }
           finally { $packageArchive.Dispose() }
 
-      - name: Create Windows installer Setup.exe v13.8
+      - name: Create Windows installer Setup.exe v13.9
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -875,7 +877,7 @@ jobs:
           $packagePath = Join-Path $sourceRoot 'artifacts/GMP-NextGen-win-x64.zip'
           if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw 'Portable Windows package is missing; cannot create installer.' }
 
-          $installerRoot = Join-Path $env:RUNNER_TEMP 'gmp-installer-v13.8'
+          $installerRoot = Join-Path $env:RUNNER_TEMP 'gmp-installer-v13.9'
           $appDir = Join-Path $installerRoot 'app'
           $outputDir = Join-Path $sourceRoot 'artifacts'
           New-Item -ItemType Directory -Force -Path $appDir,$outputDir | Out-Null
@@ -903,10 +905,15 @@ jobs:
             $iscc = Get-ChildItem -LiteralPath (Join-Path $env:ChocolateyInstall 'lib') -Filter ISCC.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           }
           if (-not $iscc) { throw 'Inno Setup compiler ISCC.exe was not found in standard or Chocolatey installation paths.' }
-          $issPath = Join-Path $installerRoot 'GMP-Professional-v13.8.iss'
+          $logoPath = Join-Path $sourceRoot 'GMP.App/Assets/handshake-logo.png'
+          if (-not (Test-Path -LiteralPath $logoPath -PathType Leaf)) { throw 'The approved GMP handshake logo is missing; refusing to create a generic installer icon.' }
+          $setupIconPath = Join-Path $installerRoot 'GMP-Professional-Setup.ico'
+          python -c "from PIL import Image; im=Image.open(r'$logoPath').convert('RGBA'); im.save(r'$setupIconPath', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $setupIconPath -PathType Leaf)) { throw 'Could not create the branded GMP setup icon.' }
+          $issPath = Join-Path $installerRoot 'GMP-Professional-v13.9.iss'
           $iss = @"
           #define MyAppName "G.M.P. PROFESSIONAL"
-          #define MyAppVersion "13.8"
+          #define MyAppVersion "13.9"
           #define MyAppPublisher "G.M.P. PROFESSIONAL"
           #define MyAppExeName "GMP.App.exe"
 
@@ -919,10 +926,11 @@ jobs:
           DefaultGroupName=G.M.P. PROFESSIONAL
           DisableProgramGroupPage=yes
           OutputDir=$outputDir
-          OutputBaseFilename=GMP-PROFESSIONAL-Setup-v13.8
+          OutputBaseFilename=GMP-PROFESSIONAL-Setup-v13.9
           Compression=lzma2/ultra64
           SolidCompression=yes
           WizardStyle=modern
+          SetupIconFile=$setupIconPath
           ArchitecturesAllowed=x64
           ArchitecturesInstallIn64BitMode=x64
           PrivilegesRequired=admin
