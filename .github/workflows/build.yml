@@ -888,18 +888,21 @@ jobs:
           }
 
           $isccCandidates = @(
-            (Join-Path \${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'),
-            (Join-Path $env:ProgramFiles 'Inno Setup 6/ISCC.exe')
+            (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6/ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6/ISCC.exe'),
+            (Join-Path $env:ChocolateyInstall 'lib/innosetup/tools/ISCC.exe')
           )
-          $iscc = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          $iscc = $isccCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
           if (-not $iscc) {
             if (-not (Get-Command choco.exe -ErrorAction SilentlyContinue)) { throw 'Inno Setup compiler is absent and Chocolatey is unavailable.' }
             choco install innosetup --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed with exit code $LASTEXITCODE." }
-            $iscc = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 1641 -and $LASTEXITCODE -ne 3010) { throw "Inno Setup installation failed with exit code $LASTEXITCODE." }
+            $iscc = $isccCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
           }
-          if (-not $iscc) { throw 'Inno Setup compiler ISCC.exe was not found after installation.' }
-
+          if (-not $iscc -and $env:ChocolateyInstall) {
+            $iscc = Get-ChildItem -LiteralPath (Join-Path $env:ChocolateyInstall 'lib') -Filter ISCC.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $iscc) { throw 'Inno Setup compiler ISCC.exe was not found in standard or Chocolatey installation paths.' }
           $issPath = Join-Path $installerRoot 'GMP-Professional-v13.8.iss'
           $iss = @"
           #define MyAppName "G.M.P. PROFESSIONAL"
