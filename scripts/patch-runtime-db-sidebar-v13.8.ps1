@@ -129,4 +129,34 @@ if ($runtimeScript.Text.Contains($copyAnchor)) {
 }
 Write-Source $runtimeScript $runtimeScript.Text
 
+$testPath = Join-Path $SourceRoot 'tests_runtime_db_sidebar_v13_8.py'
+$testText = @'
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+
+def test_economic_operator_history_snapshot_declares_navigation_after_relationship():
+    snapshot = (ROOT / "GMP.Data/Migrations/GmpDbContextModelSnapshot.cs").read_text(encoding="utf-8")
+    assert 'e.Navigation("History")' not in snapshot
+    assert 'WithMany("History")' in snapshot
+
+def test_workspace_migration_creates_general_documents_table():
+    migration = (ROOT / "GMP.Data/Migrations/202611100004_WorkspaceCompletion.cs").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS general_documents" in migration
+
+def test_sidebar_has_an_independent_vertical_scroll_viewport():
+    main = (ROOT / "GMP.App/Views/MainWindow.cs").read_text(encoding="utf-8")
+    assert "Content = _navigationPanel" in main
+    assert "VerticalScrollBarVisibility = ScrollBarVisibility.Auto" in main
+    assert "_shellGrid.Children.Add(navigationScrollViewer)" in main
+
+def test_offline_llama_package_stages_openssl_runtime_dependencies():
+    runtime = (ROOT / "scripts/prepare-offline-runtime.ps1").read_text(encoding="utf-8")
+    assert "GMP_LLAMA_OPENSSL_RUNTIME_DEPENDENCIES_V13_8" in runtime
+    assert "libssl-3-x64.dll" in runtime
+    assert "libcrypto-3-x64.dll" in runtime
+    assert "Copy-Item -LiteralPath $stagedDll -Destination $embedding -Force" in runtime
+'@
+[IO.File]::WriteAllText($testPath, $testText, [Text.UTF8Encoding]::new($false))
+
 Write-Host 'v13.8 runtime/database/sidebar source overlays applied and verified.' -ForegroundColor Green
