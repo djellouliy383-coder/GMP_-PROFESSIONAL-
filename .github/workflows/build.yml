@@ -867,6 +867,105 @@ jobs:
           }
           finally { $packageArchive.Dispose() }
 
+      - name: Create Windows installer Setup.exe v13.8
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '\${{ steps.source.outputs.source_root }}'
+          $packagePath = Join-Path $sourceRoot 'artifacts/GMP-NextGen-win-x64.zip'
+          if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw 'Portable Windows package is missing; cannot create installer.' }
+
+          $installerRoot = Join-Path $env:RUNNER_TEMP 'gmp-installer-v13.8'
+          $appDir = Join-Path $installerRoot 'app'
+          $outputDir = Join-Path $sourceRoot 'artifacts'
+          New-Item -ItemType Directory -Force -Path $appDir,$outputDir | Out-Null
+          Expand-Archive -LiteralPath $packagePath -DestinationPath $appDir -Force
+          $appExe = Join-Path $appDir 'GMP.App.exe'
+          if (-not (Test-Path -LiteralPath $appExe -PathType Leaf)) {
+            $found = Get-ChildItem -LiteralPath $appDir -Filter 'GMP.App.exe' -File -Recurse | Select-Object -First 1
+            if (-not $found) { throw 'GMP.App.exe was not found in the extracted portable package.' }
+            $appDir = $found.Directory.FullName
+          }
+
+          $isccCandidates = @(
+            (Join-Path \${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6/ISCC.exe')
+          )
+          $iscc = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $iscc) {
+            if (-not (Get-Command choco.exe -ErrorAction SilentlyContinue)) { throw 'Inno Setup compiler is absent and Chocolatey is unavailable.' }
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed with exit code $LASTEXITCODE." }
+            $iscc = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'Inno Setup compiler ISCC.exe was not found after installation.' }
+
+          $issPath = Join-Path $installerRoot 'GMP-Professional-v13.8.iss'
+          $iss = @"
+          #define MyAppName "G.M.P. PROFESSIONAL"
+          #define MyAppVersion "13.8"
+          #define MyAppPublisher "G.M.P. PROFESSIONAL"
+          #define MyAppExeName "GMP.App.exe"
+
+          [Setup]
+          AppId={{A6F4B8D2-1C73-4D9A-9E25-7B3C8F10D642}
+          AppName={#MyAppName}
+          AppVersion={#MyAppVersion}
+          AppPublisher={#MyAppPublisher}
+          DefaultDirName={autopf}\GMP PROFESSIONAL
+          DefaultGroupName=G.M.P. PROFESSIONAL
+          DisableProgramGroupPage=yes
+          OutputDir=$outputDir
+          OutputBaseFilename=GMP-PROFESSIONAL-Setup-v13.8
+          Compression=lzma2/ultra64
+          SolidCompression=yes
+          WizardStyle=modern
+          ArchitecturesAllowed=x64
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=admin
+          UninstallDisplayName={#MyAppName}
+          UninstallDisplayIcon={app}\{#MyAppExeName}
+          CloseApplications=yes
+          RestartApplications=no
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+
+          [Files]
+          Source: "$appDir\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{autoprograms}\G.M.P. PROFESSIONAL"; Filename: "{app}\{#MyAppExeName}"
+          Name: "{autodesktop}\G.M.P. PROFESSIONAL"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\{#MyAppExeName}"; Description: "Launch G.M.P. PROFESSIONAL"; Flags: postinstall nowait skipifsilent
+          "@
+          Set-Content -LiteralPath $issPath -Value $iss -Encoding UTF8
+          & $iscc $issPath
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
+
+          $setupPath = Join-Path $outputDir 'GMP-PROFESSIONAL-Setup-v13.8.exe'
+          if (-not (Test-Path -LiteralPath $setupPath -PathType Leaf)) { throw 'Setup.exe was not generated.' }
+          if ((Get-Item -LiteralPath $setupPath).Length -lt 1MB) { throw 'Setup.exe is unexpectedly small; refusing to publish an incomplete installer.' }
+          $setupHash = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$setupPath.sha256" -Value "$setupHash  $(Split-Path -Leaf $setupPath)" -Encoding ascii
+          Write-Host "Created verified installer: $setupPath" -ForegroundColor Green
+          Write-Host "Installer SHA-256: $setupHash"
+
+      - name: Upload Windows installer Setup.exe
+        uses: actions/upload-artifact@v6
+        with:
+          name: GMP-NextGen-Windows-x64-Setup
+          path: |
+            \${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.8.exe
+            \${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.8.exe.sha256
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Preserve native Qwen crash analysis inputs
         if: failure()
         shell: pwsh
