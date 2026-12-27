@@ -58,11 +58,12 @@ Write-Source $main $main.Text
 # 3) Stage OpenSSL 3 runtime DLLs beside both local llama-server executables.
 $runtimeScript = Read-Source 'scripts/prepare-offline-runtime.ps1'
 $revisionMarker = '$script:GmpOfflineRuntimeRevision = ''2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5'''
-$newRevisionMarker = '$script:GmpOfflineRuntimeRevision = ''2026-12-27-llama-openssl-runtime-deps-v13.8'''
-if ($runtimeScript.Text.Contains($revisionMarker)) {
-    $runtimeScript.Text = $runtimeScript.Text.Replace($revisionMarker, $newRevisionMarker)
-} elseif (-not $runtimeScript.Text.Contains($newRevisionMarker)) {
-    throw 'Offline runtime revision marker did not match; refusing to patch an unknown runtime script.'
+$overlayMarker = '$script:GmpOfflineRuntimeOverlayRevision = ''2026-12-27-llama-openssl-runtime-deps-v13.8'''
+if (-not $runtimeScript.Text.Contains($revisionMarker)) {
+    throw 'Offline runtime base revision marker did not match; refusing to patch an unknown runtime script.'
+}
+if (-not $runtimeScript.Text.Contains($overlayMarker)) {
+    $runtimeScript.Text = $runtimeScript.Text.Replace($revisionMarker, $revisionMarker + [Environment]::NewLine + $overlayMarker)
 }
 
 $copyAnchor = 'Get-ChildItem -Path $chatBuildServer.Directory.FullName -Filter ''*.dll'' -File | Copy-Item -Destination $chatRuntime -Force'
