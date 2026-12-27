@@ -871,7 +871,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $sourceRoot = '\${{ steps.source.outputs.source_root }}'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $packagePath = Join-Path $sourceRoot 'artifacts/GMP-NextGen-win-x64.zip'
           if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw 'Portable Windows package is missing; cannot create installer.' }
 
@@ -961,8 +961,8 @@ jobs:
         with:
           name: GMP-NextGen-Windows-x64-Setup
           path: |
-            \${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.8.exe
-            \${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.8.exe.sha256
+            ${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.8.exe
+            ${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.8.exe.sha256
           if-no-files-found: error
           retention-days: 30
 
