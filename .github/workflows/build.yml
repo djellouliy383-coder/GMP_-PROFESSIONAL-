@@ -905,7 +905,7 @@ jobs:
           }
           finally { $packageArchive.Dispose() }
 
-      - name: Create Windows installer Setup.exe v13.9
+      - name: Create Windows installer Setup.exe v13.10
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -949,7 +949,7 @@ jobs:
           $issPath = Join-Path $installerRoot 'GMP-Professional-v13.9.iss'
           $iss = @"
           #define MyAppName "G.M.P. PROFESSIONAL"
-          #define MyAppVersion "13.9"
+          #define MyAppVersion "13.10"
           #define MyAppPublisher "G.M.P. PROFESSIONAL"
           #define MyAppExeName "GMP.App.exe"
 
@@ -962,7 +962,7 @@ jobs:
           DefaultGroupName=G.M.P. PROFESSIONAL
           DisableProgramGroupPage=yes
           OutputDir=$outputDir
-          OutputBaseFilename=GMP-PROFESSIONAL-Setup-v13.9
+          OutputBaseFilename=GMP-PROFESSIONAL-Setup-v13.10
           Compression=lzma2/ultra64
           SolidCompression=yes
           WizardStyle=modern
@@ -995,7 +995,7 @@ jobs:
           & $iscc $issPath
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
 
-          $setupPath = Join-Path $outputDir 'GMP-PROFESSIONAL-Setup-v13.8.exe'
+          $setupPath = Join-Path $outputDir 'GMP-PROFESSIONAL-Setup-v13.10.exe'
           if (-not (Test-Path -LiteralPath $setupPath -PathType Leaf)) { throw 'Setup.exe was not generated.' }
           if ((Get-Item -LiteralPath $setupPath).Length -lt 1MB) { throw 'Setup.exe is unexpectedly small; refusing to publish an incomplete installer.' }
           $setupHash = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -1008,8 +1008,8 @@ jobs:
         with:
           name: GMP-NextGen-Windows-x64-Setup
           path: |
-            ${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.8.exe
-            ${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.8.exe.sha256
+            ${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.10.exe
+            ${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.10.exe.sha256
           if-no-files-found: error
           retention-days: 30
 
