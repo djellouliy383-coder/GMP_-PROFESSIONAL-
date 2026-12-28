@@ -88,32 +88,27 @@ if (-not $testProgram.Text.Contains('Fresh SQLite migration builds EF snapshot a
     $testProgram.Text = $testProgram.Text.Replace('Console.WriteLine($"RESULT: {passed} passed, {failed.Count} failed");', $migrationSmoke + [Environment]::NewLine + 'Console.WriteLine($"RESULT: {passed} passed, {failed.Count} failed");')
 }
 
-# GMP_SQLITE_MIGRATION_DISCOVERY_FIX_V13_10
-# Resolve the baseline migration from EF Core's actual migration catalog instead
-# of assuming a hard-coded ID is registered in the runtime assembly.
-$legacyMigrationTarget = 'await db.Database.MigrateAsync("202611100001_InitialSchema");'
-$resolvedMigrationTarget = @'
-var availableMigrations = db.Database.GetMigrations().ToArray();
-Assert(availableMigrations.Length > 0, "No EF Core migrations were discovered.");
-Assert(availableMigrations[0].EndsWith("_InitialSchema", StringComparison.Ordinal),
-    "The first EF Core migration is not InitialSchema: " + availableMigrations[0]);
-await db.Database.MigrateAsync(availableMigrations[0]);
-'@.Trim()
-if ($testProgram.Text.Contains($legacyMigrationTarget)) {
-    $testProgram.Text = $testProgram.Text.Replace($legacyMigrationTarget, $resolvedMigrationTarget)
-} elseif (-not $testProgram.Text.Contains('GetMigrations()')) {
-    throw 'SQLite migration test target was not found and no migration-discovery fix is present.'
+# GMP_SQLITE_MIGRATION_DISCOVERY_FIX_V13_12
+# Resolve the first migration from EF Core's registered migration catalog. Never
+# hard-code a migration ID: source archives and runtime assemblies can differ.
+$literalMigrationCall = '(?<context>[A-Za-z_][A-Za-z0-9_]*)\.Database\.MigrateAsync\s*\(\s*"[^"]+"\s*\)'
+$resolvedMigrationCall = '$1.Database.MigrateAsync($1.Database.GetMigrations().First())'
+$testProgram.Text = [regex]::Replace(
+    $testProgram.Text,
+    $literalMigrationCall,
+    $resolvedMigrationCall
+)
+if ($testProgram.Text -match 'MigrateAsync\s*\(\s*"[^"]+"') {
+    throw 'A hard-coded EF Core migration target remains in GMP.Tests/Program.cs.'
 }
-if (-not $testProgram.Text.Contains('GetMigrations()') -or
-    $testProgram.Text.Contains($legacyMigrationTarget)) {
-    throw 'SQLite migration discovery fix verification failed.'
+if ($testProgram.Text -notmatch '[A-Za-z_][A-Za-z0-9_]*\.Database\.MigrateAsync\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\.Database\.GetMigrations\(\)\.First\(\)\s*\)') {
+    throw 'SQLite migration smoke test does not resolve its initial migration from EF Core metadata.'
 }
-if ($testProgram.Text -match 'await\s+db\.Database\.GetMigrations\s*\(' -or
+if ($testProgram.Text -match 'await\s+[A-Za-z_][A-Za-z0-9_]*\.Database\.GetMigrations\s*\(' -or
     $testProgram.Text -match 'GetMigrationsAsync\s*\(') {
     throw 'SQLite migration discovery must remain synchronous; async misuse was detected.'
 }
 Write-Source $testProgram $testProgram.Text
-
 
 # 2) Give the navigation column an independent vertical scroll viewport.
 $main = Read-Source 'GMP.App/Views/MainWindow.cs'
