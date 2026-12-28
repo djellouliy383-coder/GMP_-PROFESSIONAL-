@@ -851,6 +851,47 @@ jobs:
           }
           Set-Location -LiteralPath $sourceRoot
 
+          # GMP_SQLITE_MIGRATION_SMOKE_DISPOSE_VERIFY_CONTEXT_V13_9_1
+          # Keep the verification DbContext inside a nested scope so it is disposed
+          # before the finally block removes the SQLite database directory.
+          $migrationTestPath = Join-Path $sourceRoot 'GMP.Tests/Program.cs'
+          $migrationTestText = Get-Content -LiteralPath $migrationTestPath -Raw
+          $oldVerifyBlock = @'
+                  await using var verify = new GmpDbContext(options);
+                  var tables = await verify.Database.SqlQueryRaw<string>("SELECT name AS Value FROM sqlite_master WHERE type='table'").ToListAsync();
+                  Assert(tables.Contains("programs"), "The programs table was not created.");
+                  Assert(tables.Contains("general_documents"), "The general_documents table was not created.");
+                  Assert(tables.Contains("specification_documents") && tables.Contains("specification_clauses"), "Specification tables were not created.");
+                  Assert(await verify.Programs.AnyAsync(x => x.ProgramNumber == "MIGRATION-SMOKE-01"), "Existing program data was lost during pending migrations.");
+                  Assert(!(await verify.Database.GetPendingMigrationsAsync()).Any(), "Pending migrations remain after initialization.");
+          '@
+          $newVerifyBlock = @'
+                  {
+                      await using var verify = new GmpDbContext(options);
+                      var tables = await verify.Database.SqlQueryRaw<string>("SELECT name AS Value FROM sqlite_master WHERE type='table'").ToListAsync();
+                      Assert(tables.Contains("programs"), "The programs table was not created.");
+                      Assert(tables.Contains("general_documents"), "The general_documents table was not created.");
+                      Assert(tables.Contains("specification_documents") && tables.Contains("specification_clauses"), "Specification tables were not created.");
+                      Assert(await verify.Programs.AnyAsync(x => x.ProgramNumber == "MIGRATION-SMOKE-01"), "Existing program data was lost during pending migrations.");
+                      Assert(!(await verify.Database.GetPendingMigrationsAsync()).Any(), "Pending migrations remain after initialization.");
+                  }
+          '@
+          if (-not $migrationTestText.Contains($newVerifyBlock.Trim())) {
+            if (-not $migrationTestText.Contains($oldVerifyBlock.Trim())) {
+              throw 'SQLite migration smoke-test verification block did not match the expected source; refusing an unsafe edit.'
+            }
+            $migrationTestText = $migrationTestText.Replace($oldVerifyBlock.Trim(), $newVerifyBlock.Trim())
+            Set-Content -LiteralPath $migrationTestPath -Value $migrationTestText -Encoding UTF8
+          }
+          $migrationVerify = Get-Content -LiteralPath $migrationTestPath -Raw
+          if ($migrationVerify -notmatch 'GMP_SQLITE_MIGRATION_SMOKE_DISPOSE_VERIFY_CONTEXT_V13_9_1' -and -not $migrationVerify.Contains($newVerifyBlock.Trim())) {
+            throw 'SQLite migration smoke-test context-disposal repair did not verify.'
+          }
+          if (-not $migrationVerify.Contains($newVerifyBlock.Trim())) {
+            throw 'SQLite migration smoke-test verification context is still outside a disposal scope.'
+          }
+          Write-Host 'SQLite migration smoke-test verification context now disposes before database cleanup.' -ForegroundColor Green
+
           # GMP_APPHOST_REQUIRED_V13_5
           # The previous build accepted the first arbitrary runtime EXE (for example createdump.exe).
           ./scripts/build-windows.ps1 -Configuration Release -Runtime win-x64
