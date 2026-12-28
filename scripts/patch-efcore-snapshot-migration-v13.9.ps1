@@ -87,6 +87,27 @@ await Check("Fresh SQLite migration builds EF snapshot and preserves existing re
 if (-not $testProgram.Text.Contains('Fresh SQLite migration builds EF snapshot and preserves existing records')) {
     $testProgram.Text = $testProgram.Text.Replace('Console.WriteLine($"RESULT: {passed} passed, {failed.Count} failed");', $migrationSmoke + [Environment]::NewLine + 'Console.WriteLine($"RESULT: {passed} passed, {failed.Count} failed");')
 }
+
+# GMP_SQLITE_MIGRATION_DISCOVERY_FIX_V13_10
+# Resolve the baseline migration from EF Core's actual migration catalog instead
+# of assuming a hard-coded ID is registered in the runtime assembly.
+$legacyMigrationTarget = 'await db.Database.MigrateAsync("202611100001_InitialSchema");'
+$resolvedMigrationTarget = @'
+var availableMigrations = db.Database.GetMigrations().ToArray();
+Assert(availableMigrations.Length > 0, "No EF Core migrations were discovered.");
+Assert(availableMigrations[0].EndsWith("_InitialSchema", StringComparison.Ordinal),
+    "The first EF Core migration is not InitialSchema: " + availableMigrations[0]);
+await db.Database.MigrateAsync(availableMigrations[0]);
+'@.Trim()
+if ($testProgram.Text.Contains($legacyMigrationTarget)) {
+    $testProgram.Text = $testProgram.Text.Replace($legacyMigrationTarget, $resolvedMigrationTarget)
+} elseif (-not $testProgram.Text.Contains('GetMigrations()')) {
+    throw 'SQLite migration test target was not found and no migration-discovery fix is present.'
+}
+if (-not $testProgram.Text.Contains('GetMigrations()') -or
+    $testProgram.Text.Contains($legacyMigrationTarget)) {
+    throw 'SQLite migration discovery fix verification failed.'
+}
 Write-Source $testProgram $testProgram.Text
 
 
