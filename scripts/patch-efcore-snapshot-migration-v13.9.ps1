@@ -93,7 +93,7 @@ if (-not $testProgram.Text.Contains('Fresh SQLite migration builds EF snapshot a
 # of assuming a hard-coded ID is registered in the runtime assembly.
 $legacyMigrationTarget = 'await db.Database.MigrateAsync("202611100001_InitialSchema");'
 $resolvedMigrationTarget = @'
-var availableMigrations = (await db.Database.GetMigrations()).ToArray();
+var availableMigrations = db.Database.GetMigrations().ToArray();
 Assert(availableMigrations.Length > 0, "No EF Core migrations were discovered.");
 Assert(availableMigrations[0].EndsWith("_InitialSchema", StringComparison.Ordinal),
     "The first EF Core migration is not InitialSchema: " + availableMigrations[0]);
