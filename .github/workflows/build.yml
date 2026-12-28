@@ -751,11 +751,21 @@ jobs:
           # must end before the finally block deletes the SQLite database directory.
           $indented = ($block -split "`r?`n" | ForEach-Object { '    ' + $_ }) -join "`r`n"
           $source = $before + "{`r`n" + $indented + "`r`n    }`r`n" + $after
+          # GMP_SQLITE_CLEAR_POOLED_CONNECTIONS_BEFORE_TEMP_DIRECTORY_CLEANUP_V13_9_5
+          # Disposing DbContext is not sufficient when Microsoft.Data.Sqlite pooling retains
+          # native handles. Clear every pooled connection before deleting the smoke-test DB.
+          $clearPools = 'SqliteConnection.ClearAllPools();'
+          if (-not $source.Contains($clearPools)) {
+            $cleanupAnchor = '    finally { if (Directory.Exists(root)) Directory.Delete(root, true); }'
+            if (-not $source.Contains($cleanupAnchor)) { throw 'SQLite migration cleanup anchor was not found.' }
+            $source = $source.Replace($cleanupAnchor, '    finally {' + "`r`n" + '        SqliteConnection.ClearAllPools();' + "`r`n" + '        if (Directory.Exists(root)) Directory.Delete(root, true);' + "`r`n" + '    }')
+          }
           Set-Content -LiteralPath $testFile -Value $source -Encoding UTF8
           $verified = Get-Content -LiteralPath $testFile -Raw
           if ($verified -notmatch '(?s)\{\s*await using var verify = new GmpDbContext\(options\);.*?Pending migrations remain after initialization\."\);\s*\}\s*\r?\n\s*\}\s*finally') {
             throw 'SQLite verification context is not enclosed in a disposal scope before cleanup.'
           }
+          if (-not $verified.Contains('SqliteConnection.ClearAllPools();')) { throw 'SQLite pooled connections are not cleared before migration smoke-test cleanup.' }
           Write-Host 'SQLite verification context is scoped and disposed before cleanup.' -ForegroundColor Green
 
       - name: Run source and migration tests before downloading large runtimes
