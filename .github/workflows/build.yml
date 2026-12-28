@@ -732,6 +732,33 @@ jobs:
           if ($workflowText -notmatch 'GMP_QWEN_LLVM_SYMBOLIZER_FALLBACK_V1') { throw 'Native Qwen crash diagnostics must include the LLVM PDB symbolizer fallback.' }
           Write-Host 'Offline llama + CrispEmbed bootstrap revision and checkout/cache invariants passed.' -ForegroundColor Green
 
+      - name: Repair SQLite migration smoke-test disposal before tests v13.9.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $testFile = Join-Path $sourceRoot 'GMP.Tests/Program.cs'
+          $source = Get-Content -LiteralPath $testFile -Raw
+          $start = $source.IndexOf('await using var verify = new GmpDbContext(options);')
+          $endMarker = 'Assert(!(await verify.Database.GetPendingMigrationsAsync()).Any(), "Pending migrations remain after initialization.");'
+          $end = $source.IndexOf($endMarker, $start, [StringComparison]::Ordinal)
+          if ($start -lt 0 -or $end -lt 0) { throw 'Could not locate SQLite migration verification scope in GMP.Tests/Program.cs.' }
+          $end += $endMarker.Length
+          $before = $source.Substring(0, $start)
+          $block = $source.Substring($start, $end - $start)
+          $after = $source.Substring($end)
+          if ($before.TrimEnd().EndsWith('{')) {
+            throw 'Unexpected existing scope before SQLite verification; refusing duplicate brace insertion.'
+          }
+          $indented = ($block -split "`r?`n" | ForEach-Object { '    ' + $_ }) -join "`r`n"
+          $source = $before + "{`r`n" + $indented + "`r`n    }`r`n" + $after
+          Set-Content -LiteralPath $testFile -Value $source -Encoding UTF8
+          $verified = Get-Content -LiteralPath $testFile -Raw
+          if ($verified -notmatch '(?s)\{\s*await using var verify = new GmpDbContext\(options\);.*?Pending migrations remain after initialization\."\);\s*\}\s*\r?\n\s*\}\s*finally') {
+            throw 'SQLite verification context is not enclosed in a disposal scope before cleanup.'
+          }
+          Write-Host 'SQLite verification context is scoped and disposed before cleanup.' -ForegroundColor Green
+
       - name: Run source and migration tests before downloading large runtimes
         shell: pwsh
         run: |
@@ -850,42 +877,6 @@ jobs:
             throw "Build script missing from selected source root: $sourceRoot"
           }
           Set-Location -LiteralPath $sourceRoot
-
-          # GMP_SQLITE_MIGRATION_SMOKE_DISPOSE_VERIFY_CONTEXT_V13_9_1
-          # Keep the verification DbContext inside a nested scope so it is disposed
-          # before the finally block removes the SQLite database directory.
-          $migrationTestPath = Join-Path $sourceRoot 'GMP.Tests/Program.cs'
-          $migrationTestText = Get-Content -LiteralPath $migrationTestPath -Raw
-          $oldVerifyPattern = '(?ms)^[ \t]+await using var verify = new GmpDbContext\(options\);\r?\n[ \t]+var tables = await verify\.Database\.SqlQueryRaw<string>\("SELECT name AS Value FROM sqlite_master WHERE type=''table''"\)\.ToListAsync\(\);\r?\n[ \t]+Assert\(tables\.Contains\("programs"\), "The programs table was not created\."\);\r?\n[ \t]+Assert\(tables\.Contains\("general_documents"\), "The general_documents table was not created\."\);\r?\n[ \t]+Assert\(tables\.Contains\("specification_documents"\) && tables\.Contains\("specification_clauses"\), "Specification tables were not created\."\);\r?\n[ \t]+Assert\(await verify\.Programs\.AnyAsync\(x => x\.ProgramNumber == "MIGRATION-SMOKE-01"\), "Existing program data was lost during pending migrations\."\);\r?\n[ \t]+Assert\(!\(await verify\.Database\.GetPendingMigrationsAsync\(\)\)\.Any\(\), "Pending migrations remain after initialization\."\);'
-          $newVerifyBlock = @'
-                  {
-                      await using var verify = new GmpDbContext(options);
-                      var tables = await verify.Database.SqlQueryRaw<string>("SELECT name AS Value FROM sqlite_master WHERE type='table'").ToListAsync();
-                      Assert(tables.Contains("programs"), "The programs table was not created.");
-                      Assert(tables.Contains("general_documents"), "The general_documents table was not created.");
-                      Assert(tables.Contains("specification_documents") && tables.Contains("specification_clauses"), "Specification tables were not created.");
-                      Assert(await verify.Programs.AnyAsync(x => x.ProgramNumber == "MIGRATION-SMOKE-01"), "Existing program data was lost during pending migrations.");
-                      Assert(!(await verify.Database.GetPendingMigrationsAsync()).Any(), "Pending migrations remain after initialization.");
-                  }
-          '@
-          if ($migrationTestText -notmatch 'await using var verify = new GmpDbContext\(options\);') {
-            throw 'SQLite migration smoke-test verification context anchor was not found.'
-          }
-          if ($migrationTestText -notmatch '(?m)^\s*\{\s*\r?\n\s*await using var verify = new GmpDbContext\(options\);') {
-            if ($migrationTestText -notmatch $oldVerifyPattern) {
-              throw 'SQLite migration smoke-test verification block did not match the expected source; refusing an unsafe edit.'
-            }
-            $migrationTestText = [regex]::Replace($migrationTestText, $oldVerifyPattern, $newVerifyBlock.Trim(), 1)
-            Set-Content -LiteralPath $migrationTestPath -Value $migrationTestText -Encoding UTF8
-          }
-          $migrationVerify = Get-Content -LiteralPath $migrationTestPath -Raw
-          if ($migrationVerify -notmatch 'GMP_SQLITE_MIGRATION_SMOKE_DISPOSE_VERIFY_CONTEXT_V13_9_1' -and -not $migrationVerify.Contains($newVerifyBlock.Trim())) {
-            throw 'SQLite migration smoke-test context-disposal repair did not verify.'
-          }
-          if (-not $migrationVerify.Contains($newVerifyBlock.Trim())) {
-            throw 'SQLite migration smoke-test verification context is still outside a disposal scope.'
-          }
-          Write-Host 'SQLite migration smoke-test verification context now disposes before database cleanup.' -ForegroundColor Green
 
           # GMP_APPHOST_REQUIRED_V13_5
           # The previous build accepted the first arbitrary runtime EXE (for example createdump.exe).
