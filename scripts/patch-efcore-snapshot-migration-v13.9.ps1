@@ -108,6 +108,10 @@ if (-not $testProgram.Text.Contains('GetMigrations()') -or
     $testProgram.Text.Contains($legacyMigrationTarget)) {
     throw 'SQLite migration discovery fix verification failed.'
 }
+if ($testProgram.Text -match 'await\s+db\.Database\.GetMigrations\s*\(' -or
+    $testProgram.Text -match 'GetMigrationsAsync\s*\(') {
+    throw 'SQLite migration discovery must remain synchronous; async misuse was detected.'
+}
 Write-Source $testProgram $testProgram.Text
 
 
