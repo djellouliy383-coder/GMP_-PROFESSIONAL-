@@ -747,9 +747,8 @@ jobs:
           $before = $source.Substring(0, $start)
           $block = $source.Substring($start, $end - $start)
           $after = $source.Substring($end)
-          if ($before.TrimEnd().EndsWith('{')) {
-            throw 'Unexpected existing scope before SQLite verification; refusing duplicate brace insertion.'
-          }
+          # Always add an inner lexical scope inside the try block; the using declaration
+          # must end before the finally block deletes the SQLite database directory.
           $indented = ($block -split "`r?`n" | ForEach-Object { '    ' + $_ }) -join "`r`n"
           $source = $before + "{`r`n" + $indented + "`r`n    }`r`n" + $after
           Set-Content -LiteralPath $testFile -Value $source -Encoding UTF8
