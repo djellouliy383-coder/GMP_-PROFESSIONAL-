@@ -110,6 +110,47 @@ if ($testProgram.Text -match 'await\s+[A-Za-z_][A-Za-z0-9_]*\.Database\.GetMigra
 }
 Write-Source $testProgram $testProgram.Text
 
+# GMP_SQLITE_MIGRATION_DISCOVERY_FIX_V13_13
+# The smoke test may exist in the source archive before this overlay is run.
+# Scan every test C# file, not only Program.cs, and remove stale literal targets.
+$testSourceRoot = Join-Path $SourceRoot 'GMP.Tests'
+$testSourceFiles = Get-ChildItem -LiteralPath $testSourceRoot -Filter '*.cs' -File -Recurse
+if (-not $testSourceFiles) { throw 'No GMP.Tests C# source files were found for migration-target verification.' }
+$literalTargetPattern = '(?<context>\b[A-Za-z_][A-Za-z0-9_]*)\.Database\.MigrateAsync\s*\(\s*"[^"]+"\s*\)'
+$updatedFiles = 0
+foreach ($sourceFile in $testSourceFiles) {
+    $sourceText = [IO.File]::ReadAllText($sourceFile.FullName)
+    $updatedText = [regex]::Replace(
+        $sourceText,
+        $literalTargetPattern,
+        '\${context}.Database.MigrateAsync(\${context}.Database.GetMigrations().First())'
+    )
+    if ($updatedText -ne $sourceText) {
+        [IO.File]::WriteAllText($sourceFile.FullName, $updatedText, [Text.UTF8Encoding]::new($false))
+        $updatedFiles++
+    }
+}
+$remainingLiteralTargets = @()
+foreach ($sourceFile in $testSourceFiles) {
+    $sourceText = [IO.File]::ReadAllText($sourceFile.FullName)
+    if ($sourceText -match 'MigrateAsync\s*\(\s*"[^"]+"') {
+        $remainingLiteralTargets += $sourceFile.FullName
+    }
+}
+if ($remainingLiteralTargets.Count -gt 0) {
+    throw "Hard-coded EF migration targets remain in test sources: $($remainingLiteralTargets -join ', ')"
+}
+$resolvedCalls = 0
+foreach ($sourceFile in $testSourceFiles) {
+    $sourceText = [IO.File]::ReadAllText($sourceFile.FullName)
+    $resolvedCalls += [regex]::Matches($sourceText, '\.Database\.MigrateAsync\s*\([^)]*GetMigrations\(\)\.First\(\)').Count
+}
+if ($resolvedCalls -lt 1) {
+    throw 'No test migration call resolves its target from the EF Core migration catalog.'
+}
+Write-Host "SQLite migration discovery v13.13 passed: updated $updatedFiles test source file(s); verified $resolvedCalls catalog-based migration call(s)." -ForegroundColor Green
+
+
 # 2) Give the navigation column an independent vertical scroll viewport.
 $main = Read-Source 'GMP.App/Views/MainWindow.cs'
 $oldNav = '        Grid.SetColumn(_navigationPanel, 0); Grid.SetRow(_navigationPanel, 1); _shellGrid.Children.Add(_navigationPanel);'
