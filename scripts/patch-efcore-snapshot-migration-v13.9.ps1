@@ -85,7 +85,27 @@ await Check("Fresh SQLite migration builds EF snapshot and preserves existing re
 });
 '@
 if (-not $testProgram.Text.Contains('Fresh SQLite migration builds EF snapshot and preserves existing records')) {
-    $testProgram.Text = $testProgram.Text.Replace('Console.WriteLine($"RESULT: {passed} passed, {failed.Count} failed");', $migrationSmoke + [Environment]::NewLine + 'Console.WriteLine($"RESULT: {passed} passed, {failed.Count} failed");')
+    $summaryAnchor = 'Console.WriteLine($"RESULT: {passed} passed, {failed.Count} failed");'
+    $summaryIndex = $testProgram.Text.LastIndexOf($summaryAnchor, [StringComparison]::Ordinal)
+    if ($summaryIndex -ge 0) {
+        $testProgram.Text = $testProgram.Text.Insert($summaryIndex, $migrationSmoke + [Environment]::NewLine)
+    } else {
+        # Source ZIP revisions may change the summary wording. Insert before the
+        # final top-level Console.WriteLine instead of silently doing nothing.
+        $summaryMatch = [regex]::Match($testProgram.Text, '(?m)^\\s*Console\\.WriteLine\\(')
+        $lastSummaryIndex = -1
+        foreach ($match in [regex]::Matches($testProgram.Text, '(?m)^\\s*Console\\.WriteLine\\(')) {
+            $lastSummaryIndex = $match.Index
+        }
+        if ($lastSummaryIndex -lt 0) {
+            throw 'Could not locate a stable top-level test-runner output anchor; SQLite smoke test was not inserted.'
+        }
+        $testProgram.Text = $testProgram.Text.Insert($lastSummaryIndex, $migrationSmoke + [Environment]::NewLine)
+    }
+}
+if (-not $testProgram.Text.Contains('Fresh SQLite migration builds EF snapshot and preserves existing records') -or
+    -not $testProgram.Text.Contains('await using var verify = new GmpDbContext(options);')) {
+    throw 'SQLite migration smoke-test insertion verification failed; refusing to continue with an incomplete test suite.'
 }
 
 # GMP_SQLITE_MIGRATION_DISCOVERY_FIX_V13_14
