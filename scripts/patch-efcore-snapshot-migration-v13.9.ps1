@@ -114,7 +114,7 @@ foreach ($sourceFile in $testSourceFiles) {
 if ($remainingLiteralTargets.Count -gt 0) {
     throw "Hard-coded EF migration targets remain in test sources: $($remainingLiteralTargets -join ', ')"
 }
-$smokeSource = [IO.File]::ReadAllText((Join-Path $testSourceRoot 'Program.cs'))
+$smokeSource = $testProgram.Text
 if ($smokeSource -notmatch 'await\s+db\.Database\.MigrateAsync\s*\(\s*\)') {
     throw 'SQLite smoke test does not apply the registered migration chain using MigrateAsync().'
 }
