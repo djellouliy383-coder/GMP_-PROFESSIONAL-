@@ -204,6 +204,38 @@ jobs:
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
 
+      - name: Preserve extracted source for full audit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '\${{ steps.source.outputs.source_root }}'
+          if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'GMP_NextGen.sln'))) {
+            throw "Validated source root is missing before audit capture: $sourceRoot"
+          }
+          $auditRoot = Join-Path $env:RUNNER_TEMP 'gmp-source-audit'
+          New-Item -ItemType Directory -Force -Path $auditRoot | Out-Null
+          $extensions = @('.cs', '.csproj', '.sln', '.props', '.targets', '.json', '.ps1', '.yml', '.yaml', '.config', '.xml', '.md')
+          $excluded = '[\\/](bin|obj|\.git|packages|node_modules)[\\/]'
+          Get-ChildItem -LiteralPath $sourceRoot -File -Recurse |
+            Where-Object { $extensions -contains $_.Extension.ToLowerInvariant() -and $_.FullName -notmatch $excluded } |
+            ForEach-Object {
+              $relative = [IO.Path]::GetRelativePath($sourceRoot, $_.FullName)
+              $destination = Join-Path $auditRoot $relative
+              $parent = Split-Path -Parent $destination
+              New-Item -ItemType Directory -Force -Path $parent | Out-Null
+              Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+            }
+          $archive = Join-Path $env:RUNNER_TEMP 'GMP-source-audit.zip'
+          Compress-Archive -Path (Join-Path $auditRoot '*') -DestinationPath $archive -CompressionLevel Optimal -Force
+          Write-Host "Captured source audit archive: $archive"
+      - name: Upload extracted source audit
+        uses: actions/upload-artifact@v6
+        with:
+          name: GMP-source-audit-\${{ github.run_number }}
+          path: \${{ runner.temp }}/GMP-source-audit.zip
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Apply and verify source compatibility, document output and dependency security overlays v13.0
         shell: pwsh
         run: |
