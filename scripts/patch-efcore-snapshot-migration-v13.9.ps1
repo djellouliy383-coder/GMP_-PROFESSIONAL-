@@ -28,7 +28,34 @@ if ($snapshot.Text.Contains('e.Navigation("History")') -or
     -not $snapshot.Text.Contains('WithMany("History")')) {
     throw 'EconomicOperator.History migration snapshot verification failed.'
 }
-Write-Source $snapshot $snapshot.Text 
+Write-Source $snapshot $snapshot.Text
+
+# Repair the FinancialWorkingPaper.Lines snapshot ordering. EF Core's generated
+# snapshot may emit the collection navigation before its inverse relationship.
+# Navigation() is only valid after WithMany("Lines") has created that metadata.
+$workingPaperNavigation = '        b.Entity("GMP.Core.Entities.FinancialWorkingPaper", e => e.Navigation("Lines"));'
+$workingPaperRelationship = '.WithMany("Lines")'
+$navigationIndex = $snapshot.Text.IndexOf($workingPaperNavigation, [StringComparison]::Ordinal)
+$relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
+if ($navigationIndex -ge 0) {
+    if ($relationshipIndex -lt 0) {
+        throw 'FinancialWorkingPaper.Lines navigation exists but its inverse WithMany("Lines") relationship is missing.'
+    }
+    if ($navigationIndex -lt $relationshipIndex) {
+        $snapshot.Text = $snapshot.Text.Replace($workingPaperNavigation, '')
+        $relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
+        $relationshipLineEnd = $snapshot.Text.IndexOf([Environment]::NewLine, $relationshipIndex, [StringComparison]::Ordinal)
+        if ($relationshipLineEnd -lt 0) { $relationshipLineEnd = $snapshot.Text.Length }
+        $snapshot.Text = $snapshot.Text.Insert($relationshipLineEnd, [Environment]::NewLine + $workingPaperNavigation)
+    }
+}
+$verifiedRelationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
+$verifiedNavigationIndex = $snapshot.Text.IndexOf($workingPaperNavigation, [StringComparison]::Ordinal)
+if ($verifiedRelationshipIndex -lt 0 -or
+    ($verifiedNavigationIndex -ge 0 -and $verifiedNavigationIndex -lt $verifiedRelationshipIndex)) {
+    throw 'FinancialWorkingPaper.Lines snapshot navigation ordering verification failed.'
+}
+Write-Source $snapshot $snapshot.Text
 # Defer SpecificationDocument collection navigations until both inverse
 # relationships (Clauses and Versions) have been registered.
 $badSpecificationNavigation = '        b.Entity("GMP.Core.Entities.SpecificationDocument", e => { e.HasOne("GMP.Core.Entities.ProcurementDeal", null).WithMany().HasForeignKey("ProcurementDealId").OnDelete(DeleteBehavior.Restrict).IsRequired(); e.Navigation("Clauses"); e.Navigation("Versions"); });'
@@ -252,6 +279,13 @@ def test_economic_operator_history_snapshot_declares_navigation_after_relationsh
     snapshot = (ROOT / "GMP.Data/Migrations/GmpDbContextModelSnapshot.cs").read_text(encoding="utf-8")
     assert 'e.Navigation("History")' not in snapshot
     assert 'WithMany("History")' in snapshot
+
+def test_financial_working_paper_lines_navigation_follows_inverse_relationship():
+    snapshot = (ROOT / "GMP.Data/Migrations/GmpDbContextModelSnapshot.cs").read_text(encoding="utf-8")
+    relationship = snapshot.find('.WithMany("Lines")')
+    navigation = snapshot.find('b.Entity("GMP.Core.Entities.FinancialWorkingPaper", e => e.Navigation("Lines"));')
+    assert relationship >= 0
+    assert navigation < 0 or navigation > relationship
 
 def test_workspace_migration_creates_general_documents_table():
     migration = (ROOT / "GMP.Data/Migrations/202611100004_WorkspaceCompletion.cs").read_text(encoding="utf-8")
