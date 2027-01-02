@@ -183,9 +183,11 @@ await Check("Fresh SQLite migration builds EF snapshot and preserves existing re
                         var migrationsAssembly = db.GetService<IMigrationsAssembly>();
             var snapshotModel = migrationsAssembly.ModelSnapshot?.Model
                 ?? throw new InvalidOperationException("EF Core migration model snapshot is missing.");
+            var initializedSnapshotModel = db.GetService<IModelRuntimeInitializer>()
+                .Initialize(snapshotModel, designTime: true);
             var modelDiffer = db.GetService<IMigrationsModelDiffer>();
             var modelChanges = modelDiffer.GetDifferences(
-                snapshotModel.GetRelationalModel(),
+                initializedSnapshotModel.GetRelationalModel(),
                 db.Model.GetRelationalModel());
             foreach (var operation in modelChanges)
             {
