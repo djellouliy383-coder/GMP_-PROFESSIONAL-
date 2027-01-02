@@ -65,6 +65,54 @@ if ($verifiedRelationshipIndex -lt 0 -or $verifiedNavigationIndex -le $verifiedR
     throw 'FinancialWorkingPaper.Lines snapshot navigation is not deferred exactly once after its inverse relationship.'
 }
 Write-Source $snapshot $snapshot.Text
+
+# Defer CommitteeRecord collection navigations until both dependent relationships
+# have created Members and MinutesDrafts. Keep the Deal reference navigation inline.
+$committeePrincipalPrefix = '        b.Entity("GMP.Core.Entities.CommitteeRecord", e => {'
+$committeePrematureCalls = ' e.Navigation("Members"); e.Navigation("MinutesDrafts");'
+$committeeDeferredNavigation = '        b.Entity("GMP.Core.Entities.CommitteeRecord", e => { e.Navigation("Members"); e.Navigation("MinutesDrafts"); });'
+$committeeMemberAnchor = 'b.Entity("GMP.Core.Entities.CommitteeMember", e => {'
+$committeeMinutesAnchor = 'b.Entity("GMP.Core.Entities.CommitteeMinutesDraft", e => {'
+if (-not $snapshot.Text.Contains($committeePrincipalPrefix) -or
+    -not $snapshot.Text.Contains($committeeMemberAnchor) -or
+    -not $snapshot.Text.Contains($committeeMinutesAnchor) -or
+    -not $snapshot.Text.Contains('.WithMany("Members")') -or
+    -not $snapshot.Text.Contains('.WithMany("MinutesDrafts")')) {
+    throw 'CommitteeRecord collection relationship anchors are missing; refusing an unsafe snapshot edit.'
+}
+$principalLine = ($snapshot.Text -split [char]10 | Where-Object { $_.Contains($committeePrincipalPrefix) } | Select-Object -First 1)
+if (-not $principalLine -or -not $principalLine.Contains($committeePrematureCalls)) {
+    if (-not $snapshot.Text.Contains($committeeDeferredNavigation)) {
+        throw 'CommitteeRecord navigation layout is not the expected generated form; refusing a blind edit.'
+    }
+}
+$snapshot.Text = $snapshot.Text.Replace($committeePrematureCalls, '')
+$memberRelationshipIndex = $snapshot.Text.IndexOf('.WithMany("Members")', [StringComparison]::Ordinal)
+$minutesRelationshipIndex = $snapshot.Text.IndexOf('.WithMany("MinutesDrafts")', [StringComparison]::Ordinal)
+if ($memberRelationshipIndex -lt 0 -or $minutesRelationshipIndex -lt 0 -or
+    $snapshot.Text.IndexOf('.WithMany("Members")', $memberRelationshipIndex + 1, [StringComparison]::Ordinal) -ge 0 -or
+    $snapshot.Text.IndexOf('.WithMany("MinutesDrafts")', $minutesRelationshipIndex + 1, [StringComparison]::Ordinal) -ge 0) {
+    throw 'CommitteeRecord inverse relationships are missing or ambiguous.'
+}
+$minutesLineFeed = $snapshot.Text.IndexOf([char]10, $minutesRelationshipIndex)
+if ($minutesLineFeed -lt 0) {
+    throw 'CommitteeMinutesDraft relationship is not newline-terminated; refusing to append navigation at EOF.'
+}
+$sourceNewline = if ($snapshot.Text.Contains(([char]13).ToString() + ([char]10).ToString())) { ([char]13).ToString() + ([char]10).ToString() } else { ([char]10).ToString() }
+if (-not $snapshot.Text.Contains($committeeDeferredNavigation)) {
+    $snapshot.Text = $snapshot.Text.Insert($minutesLineFeed + 1, $committeeDeferredNavigation + $sourceNewline)
+}
+$verifiedCommitteeNavigation = $snapshot.Text.IndexOf($committeeDeferredNavigation, [StringComparison]::Ordinal)
+$verifiedMinutesRelationship = $snapshot.Text.IndexOf('.WithMany("MinutesDrafts")', [StringComparison]::Ordinal)
+$verifiedMembersRelationship = $snapshot.Text.IndexOf('.WithMany("Members")', [StringComparison]::Ordinal)
+$verifiedPrincipalLine = ($snapshot.Text -split [char]10 | Where-Object { $_.Contains($committeePrincipalPrefix) } | Select-Object -First 1)
+if ($verifiedCommitteeNavigation -le $verifiedMinutesRelationship -or
+    $verifiedCommitteeNavigation -le $verifiedMembersRelationship -or
+    $verifiedPrincipalLine.Contains('Navigation("Members")') -or
+    $verifiedPrincipalLine.Contains('Navigation("MinutesDrafts")')) {
+    throw 'CommitteeRecord collection navigations were not deferred exactly after both inverse relationships.'
+}
+Write-Source $snapshot $snapshot.Text
 # Defer SpecificationDocument collection navigations until both inverse
 # relationships (Clauses and Versions) have been registered.
 $badSpecificationNavigation = '        b.Entity("GMP.Core.Entities.SpecificationDocument", e => { e.HasOne("GMP.Core.Entities.ProcurementDeal", null).WithMany().HasForeignKey("ProcurementDealId").OnDelete(DeleteBehavior.Restrict).IsRequired(); e.Navigation("Clauses"); e.Navigation("Versions"); });'
@@ -301,6 +349,17 @@ def test_financial_working_paper_principal_snapshot_does_not_configure_lines_pre
     snapshot = (ROOT / "GMP.Data/Migrations/GmpDbContextModelSnapshot.cs").read_text(encoding="utf-8")
     principal = next(line for line in snapshot.splitlines() if 'b.Entity("GMP.Core.Entities.FinancialWorkingPaper", e =>' in line and 'HasOne(' in line)
     assert 'Navigation("Lines")' not in principal
+
+def test_committee_record_collection_navigations_follow_inverse_relationships():
+    snapshot = (ROOT / "GMP.Data/Migrations/GmpDbContextModelSnapshot.cs").read_text(encoding="utf-8")
+    members = snapshot.find('.WithMany("Members")')
+    minutes = snapshot.find('.WithMany("MinutesDrafts")')
+    navigation = snapshot.find('b.Entity("GMP.Core.Entities.CommitteeRecord", e => { e.Navigation("Members"); e.Navigation("MinutesDrafts"); });')
+    principal = next(line for line in snapshot.splitlines() if 'b.Entity("GMP.Core.Entities.CommitteeRecord", e =>' in line and 'HasOne(' in line)
+    assert members >= 0 and minutes >= 0
+    assert navigation > members and navigation > minutes
+    assert 'Navigation("Members")' not in principal
+    assert 'Navigation("MinutesDrafts")' not in principal
 
 def test_workspace_migration_creates_general_documents_table():
     migration = (ROOT / "GMP.Data/Migrations/202611100004_WorkspaceCompletion.cs").read_text(encoding="utf-8")
