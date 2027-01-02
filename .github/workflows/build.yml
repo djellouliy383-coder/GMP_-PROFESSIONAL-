@@ -824,6 +824,15 @@ jobs:
           dotnet build (Join-Path $sourceRoot 'GMP_NextGen.sln') --configuration Release --nologo --verbosity minimal
           if ($LASTEXITCODE -ne 0) { throw "C# solution preflight build failed with exit code $LASTEXITCODE." }
 
+      - name: Run C# integration and SQLite migration tests before downloading large runtimes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          Set-Location -LiteralPath $sourceRoot
+          dotnet run --project (Join-Path $sourceRoot 'GMP.Tests/GMP.Tests.csproj') --configuration Release --no-build
+          if ($LASTEXITCODE -ne 0) { throw "C# integration and SQLite migration tests failed with exit code $LASTEXITCODE." }
+
       # Restore any completed stage from earlier runs. A cache is saved after
       # every stage so the next run resumes instead of starting from zero.
       - name: Restore offline runtime stage cache
