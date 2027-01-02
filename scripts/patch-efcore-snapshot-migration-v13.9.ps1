@@ -41,18 +41,28 @@ $relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringCo
 if ($relationshipIndex -lt 0) {
     throw 'FinancialWorkingPaperLine.Paper inverse WithMany("Lines") relationship is missing.'
 }
-# Remove any stale standalone form as a whole line before removing the inline form.
+if ($snapshot.Text.IndexOf($workingPaperRelationship, $relationshipIndex + $workingPaperRelationship.Length, [StringComparison]::Ordinal) -ge 0) {
+    throw 'More than one WithMany("Lines") relationship was found; refusing an ambiguous snapshot edit.'
+}
+# Remove stale forms, then insert after the complete relationship line. Do not use
+# Environment.NewLine to locate source text: ZIP archives may preserve LF while
+# the Windows runner reports CRLF. That mismatch previously appended the line at EOF.
 $snapshot.Text = $snapshot.Text.Replace($workingPaperNavigation, '')
 $snapshot.Text = $snapshot.Text.Replace($inlineNavigation, '')
 $relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
-$relationshipLineEnd = $snapshot.Text.IndexOf([Environment]::NewLine, $relationshipIndex, [StringComparison]::Ordinal)
-if ($relationshipLineEnd -lt 0) { $relationshipLineEnd = $snapshot.Text.Length }
-$snapshot.Text = $snapshot.Text.Insert($relationshipLineEnd, [Environment]::NewLine + $workingPaperNavigation)
+$lineFeedIndex = $snapshot.Text.IndexOf("`n", $relationshipIndex, [StringComparison]::Ordinal)
+if ($lineFeedIndex -lt 0) {
+    throw 'The FinancialWorkingPaperLine relationship is not terminated by a newline; refusing to append navigation at EOF.'
+}
+$sourceNewline = if ($snapshot.Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+$insertIndex = $lineFeedIndex + 1
+$snapshot.Text = $snapshot.Text.Insert($insertIndex, $workingPaperNavigation + $sourceNewline)
 $verifiedRelationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
 $verifiedNavigationIndex = $snapshot.Text.IndexOf($workingPaperNavigation, [StringComparison]::Ordinal)
 if ($verifiedRelationshipIndex -lt 0 -or $verifiedNavigationIndex -le $verifiedRelationshipIndex -or
-    $snapshot.Text.Contains($inlineNavigation)) {
-    throw 'FinancialWorkingPaper.Lines snapshot navigation is not deferred until after its inverse relationship.'
+    $snapshot.Text.Contains($inlineNavigation) -or
+    $snapshot.Text.IndexOf($workingPaperNavigation, $verifiedNavigationIndex + $workingPaperNavigation.Length, [StringComparison]::Ordinal) -ge 0) {
+    throw 'FinancialWorkingPaper.Lines snapshot navigation is not deferred exactly once after its inverse relationship.'
 }
 Write-Source $snapshot $snapshot.Text
 # Defer SpecificationDocument collection navigations until both inverse
