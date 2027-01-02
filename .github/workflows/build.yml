@@ -214,7 +214,7 @@ jobs:
           }
           $auditRoot = Join-Path $env:RUNNER_TEMP 'gmp-source-audit'
           New-Item -ItemType Directory -Force -Path $auditRoot | Out-Null
-          $extensions = @('.cs', '.csproj', '.sln', '.props', '.targets', '.json', '.ps1', '.yml', '.yaml', '.config', '.xml', '.md')
+          $extensions = @('.cs', '.csproj', '.sln', '.props', '.targets', '.json', '.ps1', '.psm1', '.py', '.yml', '.yaml', '.config', '.xml', '.md', '.iss', '.xaml', '.resx', '.sql', '.sh', '.bat', '.toml', '.ini', '.txt', '.html', '.css', '.js', '.ts', '.tsx', '.jsx', '.svg')
           $excluded = '[\\/](bin|obj|\.git|packages|node_modules)[\\/]'
           Get-ChildItem -LiteralPath $sourceRoot -File -Recurse |
             Where-Object { $extensions -contains $_.Extension.ToLowerInvariant() -and $_.FullName -notmatch $excluded } |
