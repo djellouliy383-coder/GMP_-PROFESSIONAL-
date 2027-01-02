@@ -159,6 +159,14 @@ Write-Source $snapshot $snapshot.Text
 
 # Add a real SQLite migration smoke test to the executable integration suite.
 $testProgram = Read-Source 'GMP.Tests/Program.cs'
+$efUsings = @('using Microsoft.EntityFrameworkCore.Infrastructure;', 'using Microsoft.EntityFrameworkCore.Migrations;', 'using Microsoft.EntityFrameworkCore.Metadata;')
+foreach ($usingLine in $efUsings) {
+    if (-not $testProgram.Text.Contains($usingLine)) {
+        $usingAnchor = 'using Microsoft.EntityFrameworkCore;'
+        if (-not $testProgram.Text.Contains($usingAnchor)) { throw 'EF diagnostic using insertion anchor missing.' }
+        $testProgram.Text = $testProgram.Text.Replace($usingAnchor, $usingAnchor + [Environment]::NewLine + $usingLine)
+    }
+}
 $migrationSmoke = @'
 await Check("Fresh SQLite migration builds EF snapshot and preserves existing records", async () =>
 {
@@ -172,6 +180,23 @@ await Check("Fresh SQLite migration builds EF snapshot and preserves existing re
             .Options;
         await using (var db = new GmpDbContext(options))
         {
+                        var migrationsAssembly = db.GetService<IMigrationsAssembly>();
+            var snapshotModel = migrationsAssembly.ModelSnapshot?.Model
+                ?? throw new InvalidOperationException("EF Core migration model snapshot is missing.");
+            var modelDiffer = db.GetService<IMigrationsModelDiffer>();
+            var modelChanges = modelDiffer.GetDifferences(
+                snapshotModel.GetRelationalModel(),
+                db.Model.GetRelationalModel());
+            foreach (var operation in modelChanges)
+            {
+                var details = operation.GetType().GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
+                    .Where(property => property.PropertyType.IsPrimitive || property.PropertyType.IsEnum ||
+                        property.PropertyType == typeof(string) || property.PropertyType == typeof(Type))
+                    .Select(property => $"{property.Name}={property.GetValue(operation) ?? "<null>"}");
+                Console.WriteLine($"EF_MODEL_DIFF: {operation.GetType().Name}: {string.Join("; ", details)}");
+            }
+            if (modelChanges.Count > 0)
+                throw new InvalidOperationException($"EF model/snapshot mismatch: {modelChanges.Count} migration operation(s) were detected before applying migrations.");
             await db.Database.MigrateAsync();
             db.Programs.Add(new ProgramRecord { ProgramNumber = "MIGRATION-SMOKE-01", Title = "Migration smoke record", AmountCentimes = 0 });
             await db.SaveChangesAsync();
