@@ -30,58 +30,124 @@ function Move-SnapshotNavigationAfterRelationship(
     [string]$DependentEntity,
     [string]$NavigationName
 ) {
-    $principalEscaped = [regex]::Escape($PrincipalEntity)
-    $dependentEscaped = [regex]::Escape($DependentEntity)
-    $navigationEscaped = [regex]::Escape($NavigationName)
-    $navigationCall = 'e.Navigation("' + $NavigationName + '");'
+    $principalPrefix = 'b.Entity("' + $PrincipalEntity + '"'
+    $dependentPrefix = 'b.Entity("' + $DependentEntity + '"'
+    $expectedHasOne = 'HasOne("' + $PrincipalEntity + '"'
+    $expectedWithMany = '.WithMany("' + $NavigationName + '")'
+    $navigationExpression = 'e.Navigation("' + $NavigationName + '")'
+    $navigationCall = $navigationExpression + ';'
+    $deferredNavigation = '        b.Entity("' + $PrincipalEntity + '", e => ' + $navigationExpression + ');'
 
-    # Require one exact dependent-side relationship. This prevents an unrelated
-    # entity's identically named navigation from satisfying the check.
-    $relationshipPattern = '(?m)^[ \t]*b\.Entity\("' + $dependentEscaped + '"[^\r\n]*HasOne\("' + $principalEscaped + '"[^\r\n]*\.WithMany\("' + $navigationEscaped + '"\)[^\r\n]*\);\r?$'
-    $relationshipMatches = [regex]::Matches($snapshot.Text, $relationshipPattern)
-    if ($relationshipMatches.Count -ne 1) {
-        throw "$PrincipalEntity.$NavigationName expected exactly one $DependentEntity inverse relationship; found $($relationshipMatches.Count)."
+    # First verify the exact dependent-side relationship. A same-named
+    # collection on a different entity (for example OfficeCommitteeRecord.Members)
+    # must never satisfy this check.
+    $relationshipIndexes = [System.Collections.Generic.List[int]]::new()
+    for ($lineIndex = 0; $lineIndex -lt $script:SnapshotLines.Count; $lineIndex++) {
+        $line = $script:SnapshotLines[$lineIndex]
+        if ($line.Contains($dependentPrefix) -and
+            $line.Contains($expectedHasOne) -and
+            $line.Contains($expectedWithMany)) {
+            $relationshipIndexes.Add($lineIndex)
+        }
+    }
+    if ($relationshipIndexes.Count -ne 1) {
+        throw "$PrincipalEntity.$NavigationName expected exactly one $DependentEntity inverse relationship; found $($relationshipIndexes.Count)."
     }
 
-    # Locate the declaration only on the principal entity's own generated
-    # b.Entity line. This leaves other entities' Members/History/etc untouched.
-    $navigationLinePattern = '(?m)^(?<line>[ \t]*b\.Entity\("' + $principalEscaped + '"[^\r\n]*e\.Navigation\("' + $navigationEscaped + '"\)(?:;)?[^\r\n]*)\r?
-    $snapshot.Text = $snapshot.Text.Remove(
-        $navigationLineMatches[0].Groups['line'].Index,
-        $navigationLineMatches[0].Groups['line'].Length
-    ).Insert(
-        $navigationLineMatches[0].Groups['line'].Index,
-        $cleanLine
-    )
+    # Make the transformation idempotent: if the exact deferred declaration
+    # already exists after its relationship, leave it in place.
+    $existingDeferredIndexes = [System.Collections.Generic.List[int]]::new()
+    for ($lineIndex = 0; $lineIndex -lt $script:SnapshotLines.Count; $lineIndex++) {
+        if ($script:SnapshotLines[$lineIndex] -eq $deferredNavigation) {
+            $existingDeferredIndexes.Add($lineIndex)
+        }
+    }
+    if ($existingDeferredIndexes.Count -gt 1) {
+        throw "$PrincipalEntity.$NavigationName has duplicate deferred declarations."
+    }
+    if ($existingDeferredIndexes.Count -eq 1 -and
+        $existingDeferredIndexes[0] -gt $relationshipIndexes[0]) {
+        Write-Host "EF snapshot navigation already has valid order: $PrincipalEntity.$NavigationName." -ForegroundColor Green
+        return
+    }
+    if ($existingDeferredIndexes.Count -eq 1) {
+        $script:SnapshotLines.RemoveAt($existingDeferredIndexes[0])
+    }
 
-    # Re-find the dependent relationship after the scoped line replacement,
-    # then insert the declaration after its complete source line. Preserve the
-    # ZIP's LF/CRLF convention; do not use Environment.NewLine as a search key.
-    $relationshipMatches = [regex]::Matches($snapshot.Text, $relationshipPattern)
-    if ($relationshipMatches.Count -ne 1) {
+    # Find the navigation call only on this principal entity's own generated
+    # b.Entity line. Other entities with the same navigation name are untouched.
+    $navigationLineIndexes = [System.Collections.Generic.List[int]]::new()
+    for ($lineIndex = 0; $lineIndex -lt $script:SnapshotLines.Count; $lineIndex++) {
+        $line = $script:SnapshotLines[$lineIndex]
+        if ($line.Contains($principalPrefix) -and $line.Contains($navigationExpression)) {
+            $navigationLineIndexes.Add($lineIndex)
+        }
+    }
+    if ($navigationLineIndexes.Count -ne 1) {
+        throw "$PrincipalEntity.$NavigationName expected exactly one principal navigation declaration; found $($navigationLineIndexes.Count)."
+    }
+
+    $navigationLineIndex = $navigationLineIndexes[0]
+    $navigationLine = $script:SnapshotLines[$navigationLineIndex]
+    if ([regex]::Matches($navigationLine, [regex]::Escape($navigationExpression)).Count -ne 1) {
+        throw "$PrincipalEntity.$NavigationName navigation declaration is duplicated or malformed."
+    }
+
+    # EconomicOperator.History is expression-bodied; the other declarations
+    # are action-bodied statements. Remove only the targeted call/line.
+    if ($navigationLine -match 'e\s*=>\s*e\.Navigation\("' + [regex]::Escape($NavigationName) + '"\)\s*\);\s*$') {
+        $script:SnapshotLines.RemoveAt($navigationLineIndex)
+    } else {
+        $cleanLine = $navigationLine.Replace($navigationCall, '')
+        if ($cleanLine -match 'b\.Entity\("[^"]+",\s*e\s*=>\s*\{\s*\}\);\s*$') {
+            $script:SnapshotLines.RemoveAt($navigationLineIndex)
+        } else {
+            $script:SnapshotLines[$navigationLineIndex] = $cleanLine
+        }
+    }
+
+    # Recalculate the relationship position after removing the principal call,
+    # then put the declaration immediately after its own inverse relationship.
+    $relationshipIndexes.Clear()
+    for ($lineIndex = 0; $lineIndex -lt $script:SnapshotLines.Count; $lineIndex++) {
+        $line = $script:SnapshotLines[$lineIndex]
+        if ($line.Contains($dependentPrefix) -and
+            $line.Contains($expectedHasOne) -and
+            $line.Contains($expectedWithMany)) {
+            $relationshipIndexes.Add($lineIndex)
+        }
+    }
+    if ($relationshipIndexes.Count -ne 1) {
         throw "$PrincipalEntity.$NavigationName relationship changed during the scoped snapshot rewrite."
     }
-    $relationshipEnd = $relationshipMatches[0].Index + $relationshipMatches[0].Length
-    $lineFeedIndex = $snapshot.Text.IndexOf([char]10, $relationshipEnd)
-    if ($lineFeedIndex -lt 0) {
-        throw "$PrincipalEntity.$NavigationName relationship has no terminating newline; refusing an EOF append."
-    }
+    $script:SnapshotLines.Insert($relationshipIndexes[0] + 1, $deferredNavigation)
 
-    $deferredNavigation = '        b.Entity("' + $PrincipalEntity + '", e => e.Navigation("' + $NavigationName + '"));'
-    if ([regex]::Matches($snapshot.Text, [regex]::Escape($deferredNavigation)).Count -ne 0) {
-        throw "$PrincipalEntity.$NavigationName deferred declaration already exists unexpectedly."
+    # Regression assertions: exactly one declaration, and strictly after the
+    # matching relationship. These assertions are scoped to this exact pair.
+    $verifiedRelationshipIndexes = [System.Collections.Generic.List[int]]::new()
+    $verifiedNavigationIndexes = [System.Collections.Generic.List[int]]::new()
+    for ($lineIndex = 0; $lineIndex -lt $script:SnapshotLines.Count; $lineIndex++) {
+        $line = $script:SnapshotLines[$lineIndex]
+        if ($line.Contains($dependentPrefix) -and
+            $line.Contains($expectedHasOne) -and
+            $line.Contains($expectedWithMany)) {
+            $verifiedRelationshipIndexes.Add($lineIndex)
+        }
+        if ($line -eq $deferredNavigation) {
+            $verifiedNavigationIndexes.Add($lineIndex)
+        }
     }
-    $snapshot.Text = $snapshot.Text.Insert($lineFeedIndex + 1, $deferredNavigation + $sourceNewline)
-
-    $verifiedRelationship = [regex]::Matches($snapshot.Text, $relationshipPattern)
-    $verifiedNavigationCount = [regex]::Matches($snapshot.Text, [regex]::Escape($deferredNavigation)).Count
-    $verifiedNavigationIndex = $snapshot.Text.IndexOf($deferredNavigation, [StringComparison]::Ordinal)
-    if ($verifiedRelationship.Count -ne 1 -or
-        $verifiedNavigationCount -ne 1 -or
-        $verifiedNavigationIndex -le $verifiedRelationship[0].Index) {
+    if ($verifiedRelationshipIndexes.Count -ne 1 -or
+        $verifiedNavigationIndexes.Count -ne 1 -or
+        $verifiedNavigationIndexes[0] -le $verifiedRelationshipIndexes[0]) {
         throw "$PrincipalEntity.$NavigationName was not deferred exactly once after its matching inverse relationship."
     }
     Write-Host "Verified EF snapshot navigation order: $PrincipalEntity.$NavigationName after $DependentEntity." -ForegroundColor Green
+}
+
+$script:SnapshotLines = [System.Collections.Generic.List[string]]::new()
+foreach ($line in [regex]::Split($snapshot.Text, [regex]::Escape($sourceNewline))) {
+    $script:SnapshotLines.Add($line)
 }
 
 # These pairs are read from the actual GMP.Data/GmpDbContext.cs model and the
@@ -93,6 +159,7 @@ Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.SpecificationDocumen
 Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.CommitteeRecord' 'GMP.Core.Entities.CommitteeMember' 'Members'
 Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.CommitteeRecord' 'GMP.Core.Entities.CommitteeMinutesDraft' 'MinutesDrafts'
 
+$snapshot.Text = [string]::Join($sourceNewline, $script:SnapshotLines.ToArray())
 Write-Source $snapshot $snapshot.Text
 
 # Add a real SQLite migration smoke test to the executable integration suite.
