@@ -743,10 +743,11 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           $testFile = Join-Path $sourceRoot 'GMP.Tests/Program.cs'
           $source = Get-Content -LiteralPath $testFile -Raw
-          $start = $source.IndexOf('await using var verify = new GmpDbContext(options);')
+          $start = $source.IndexOf('await using var verify = new GmpDbContext(options);', [StringComparison]::Ordinal)
+          if ($start -lt 0) { throw 'SQLite migration smoke-test verification declaration is missing; the preceding source overlay must insert it before disposal can be patched.' }
           $endMarker = 'Assert(!(await verify.Database.GetPendingMigrationsAsync()).Any(), "Pending migrations remain after initialization.");'
           $end = $source.IndexOf($endMarker, $start, [StringComparison]::Ordinal)
-          if ($start -lt 0 -or $end -lt 0) { throw 'Could not locate SQLite migration verification scope in GMP.Tests/Program.cs.' }
+          if ($end -lt $start) { throw 'SQLite migration smoke-test pending-migrations assertion is missing or occurs before its verification context.' }
           $end += $endMarker.Length
           $before = $source.Substring(0, $start)
           $block = $source.Substring($start, $end - $start)
