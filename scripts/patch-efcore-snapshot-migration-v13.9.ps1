@@ -139,6 +139,9 @@ if ($smokeSource -notmatch 'await\s+db\.Database\.MigrateAsync\s*\(\s*\)') {
     throw 'SQLite smoke test does not apply the registered migration chain using MigrateAsync().'
 }
 Write-Host "SQLite migration discovery v13.14 passed: updated $updatedFiles test source file(s); verified migration-chain application." -ForegroundColor Green
+# Persist the staged smoke-test buffer before the downstream workflow step reads GMP.Tests/Program.cs.
+# Without this write, the in-memory check passes but the disposal overlay sees the old file.
+Write-Source $testProgram $testProgram.Text
 
 # 2) Give the navigation column an independent vertical scroll viewport.
 $main = Read-Source 'GMP.App/Views/MainWindow.cs'
