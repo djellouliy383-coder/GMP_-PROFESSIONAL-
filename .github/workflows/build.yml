@@ -9,7 +9,6 @@ on:
   push:
     branches:
       - main
-      - 'fix/**'
     paths:
       - '**.zip'
       - '.github/workflows/build.yml'
@@ -21,6 +20,10 @@ on:
       - 'runtime/**'
       - '.github/workflows/**'
       - 'GMP_NextGen.sln'
+
+concurrency:
+  group: gmp-windows-build-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
