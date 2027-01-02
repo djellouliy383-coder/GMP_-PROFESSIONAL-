@@ -231,7 +231,7 @@ jobs:
       - name: Upload extracted source audit
         uses: actions/upload-artifact@v6
         with:
-          name: GMP-source-audit-\${{ github.run_number }}
+          name: GMP-source-audit
           path: ${{ runner.temp }}/GMP-source-audit.zip
           if-no-files-found: error
           retention-days: 7
