@@ -2,6 +2,10 @@ name: GMP NextGen Windows Build
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+      - 'fix/**'
   push:
     branches:
       - main
@@ -16,6 +20,10 @@ on:
       - 'runtime/**'
       - '.github/workflows/**'
       - 'GMP_NextGen.sln'
+
+concurrency:
+  group: gmp-windows-build-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -73,7 +81,7 @@ jobs:
 
       - name: Install Python test runner
         shell: pwsh
-        run: python -m pip install --disable-pip-version-check pytest
+        run: python -m pip install --disable-pip-version-check pytest pillow
 
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v5
@@ -198,6 +206,38 @@ jobs:
           Write-Host "Source origin: $sourceOrigin"
           "source_root=$sourceRoot" >> $env:GITHUB_OUTPUT
           "source_origin=$sourceOrigin" >> $env:GITHUB_OUTPUT
+
+      - name: Preserve extracted source for full audit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'GMP_NextGen.sln'))) {
+            throw "Validated source root is missing before audit capture: $sourceRoot"
+          }
+          $auditRoot = Join-Path $env:RUNNER_TEMP 'gmp-source-audit'
+          New-Item -ItemType Directory -Force -Path $auditRoot | Out-Null
+          $extensions = @('.cs', '.csproj', '.sln', '.props', '.targets', '.json', '.ps1', '.psm1', '.py', '.yml', '.yaml', '.config', '.xml', '.md', '.iss', '.xaml', '.resx', '.sql', '.sh', '.bat', '.toml', '.ini', '.txt', '.html', '.css', '.js', '.ts', '.tsx', '.jsx', '.svg', '.pdf', '.docx', '.xlsx', '.xls', '.csv', '.doc', '.pptx', '.ppt', '.rtf', '.odt', '.ods', '.odp', '.png', '.jpg', '.jpeg', '.ico', '.ttf', '.otf', '.gif', '.bmp', '.webp')
+          $excluded = '[\\/](bin|obj|\.git|packages|node_modules)[\\/]'
+          Get-ChildItem -LiteralPath $sourceRoot -File -Recurse |
+            Where-Object { $extensions -contains $_.Extension.ToLowerInvariant() -and $_.FullName -notmatch $excluded } |
+            ForEach-Object {
+              $relative = [IO.Path]::GetRelativePath($sourceRoot, $_.FullName)
+              $destination = Join-Path $auditRoot $relative
+              $parent = Split-Path -Parent $destination
+              New-Item -ItemType Directory -Force -Path $parent | Out-Null
+              Copy-Item -LiteralPath $_.FullName -Destination $destination -Force
+            }
+          $archive = Join-Path $env:RUNNER_TEMP 'GMP-source-audit.zip'
+          Compress-Archive -Path (Join-Path $auditRoot '*') -DestinationPath $archive -CompressionLevel Optimal -Force
+          Write-Host "Captured source audit archive: $archive"
+      - name: Upload extracted source audit
+        uses: actions/upload-artifact@v6
+        with:
+          name: GMP-source-audit
+          path: ${{ runner.temp }}/GMP-source-audit.zip
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Apply and verify source compatibility, document output and dependency security overlays v13.0
         shell: pwsh
@@ -504,10 +544,16 @@ jobs:
           if ($null -eq $dbusNode -or $dbusNode.GetAttribute('Version') -ne '0.21.3') { throw 'Tmds.DBus.Protocol package pin verification failed.' }
           Write-Host 'GMP dependency security alignment v12.7 passed.' -ForegroundColor Green
 
+          # GMP_RUNTIME_DATABASE_SIDEBAR_OVERLAY_V13_8
+          ./scripts/patch-runtime-db-sidebar-v13.8.ps1 -SourceRoot $sourceRoot
+          # GMP_EFCORE_SNAPSHOT_MIGRATION_FIX_V13_9
+          ./scripts/patch-efcore-snapshot-migration-v13.9.ps1 -SourceRoot $sourceRoot
+
+
 
           $patchedScript = Get-Content -LiteralPath $prepareRuntimePath -Raw
           if ($patchedScript -notmatch 'GMP_RUNTIME_MANIFEST_CONTRACT_V1' -or $patchedScript -notmatch 'runtime-assets.contract.json' -or $patchedScript -notmatch 'networkPolicy = \$contractManifest\.networkPolicy' -or $patchedScript -notmatch 'components = \$contractManifest\.components' -or $patchedScript -notmatch 'chatStartup = \$contractManifest\.chatStartup' -or $patchedScript -notmatch 'embeddingRuntime = \$contractManifest\.embeddingRuntime') { throw 'Offline AI manifest contract preservation patch was not applied to the source archive.' }
-          
+
           if ($patchedScript -notmatch [regex]::Escape('2026-12-05-efcore-modelbuilder-migration-namespace-fix-v12.5')) { throw 'Runtime diagnostics/shared-CRT patch revision marker was not applied.' }
 
           $localizationText = Get-Content -LiteralPath (Join-Path $sourceRoot 'GMP.Data/Services/DocumentTemplateLocalization.cs') -Raw
@@ -543,14 +589,103 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           ./scripts/patch-avalonia-compatibility-v13.4.ps1 -SourceRoot $sourceRoot
 
-      - name: Package patched v13.4 source archive
+      - name: Apply Windows apphost and source formatting v13.7
+        if: success() && steps.source.outputs.source_root != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          # Require the actual Avalonia desktop apphost and verify it is inside the delivered ZIP.
+          $appProject = Join-Path $sourceRoot 'GMP.App/GMP.App.csproj'
+          [xml]$appProjectXml = Get-Content -LiteralPath $appProject -Raw
+          $outputType = $appProjectXml.Project.PropertyGroup.OutputType | Where-Object { $_ } | Select-Object -First 1
+          if ($outputType -ne 'WinExe') { throw "GMP.App must remain a Windows GUI executable (OutputType=WinExe); found '$outputType'." }
+
+          # GMP_APPHOST_REQUIRED_V13_7
+          # Patch the actual publish arguments and launcher check by structure, not brittle whole-block text.
+          $env:UseAppHost = 'true'
+          $buildScriptPath = Join-Path $sourceRoot 'scripts/build-windows.ps1'
+          $buildText = Get-Content -LiteralPath $buildScriptPath -Raw
+          if (-not $buildText.Contains('GMP_APPHOST_REQUIRED_V13_7')) {
+            $publishPattern = '(?m)"-p:DebugType=None",[ \t]*"-p:DebugSymbols=false",[ \t]*"-o",[ \t]*\$publishDir'
+            $publishMatches = [regex]::Matches($buildText, $publishPattern)
+            if ($publishMatches.Count -ne 1) { throw "Expected one publish-argument block; found $($publishMatches.Count). Refusing to patch an unknown build script." }
+            $publishReplacement = '"-p:DebugType=None", "-p:DebugSymbols=false", "-p:UseAppHost=true", "-o", $publishDir'
+            $buildText = [regex]::Replace($buildText, $publishPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $publishReplacement }, 1)
+
+            $exePattern = '(?m)^[ \t]*\$exe[ \t]*=[ \t]*Get-ChildItem[ \t]+\$publishDir[ \t]+-Filter[ \t]+"\*\.exe"[ \t]+-File[ \t]*\|[ \t]*Select-Object[ \t]+-First[ \t]+1[ \t]*\r?\n^[ \t]*if[ \t]*\([ \t]*-not[ \t]+\$exe[ \t]*\)[ \t]*\{[ \t]*\r?\n[ \t]*throw[ \t]+"Publish completed but no Windows executable was found in \$publishDir"[ \t]*\r?\n^[ \t]*\}'
+            $exeMatches = [regex]::Matches($buildText, $exePattern)
+            if ($exeMatches.Count -ne 1) { throw "Expected one generic executable-selection block; found $($exeMatches.Count). Refusing to patch an unknown build script." }
+            $exeReplacement = @'
+          # GMP_APPHOST_REQUIRED_V13_7
+          $appExePath = Join-Path $publishDir "GMP.App.exe"
+          if (-not (Test-Path -LiteralPath $appExePath -PathType Leaf)) {
+              throw "The GMP.App.exe desktop apphost is missing from publish output: $publishDir"
+          }
+          $exe = Get-Item -LiteralPath $appExePath
+          if ($exe.Length -le 0) { throw "GMP.App.exe is empty: $appExePath" }
+          '@
+            $buildText = [regex]::Replace($buildText, $exePattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $exeReplacement.TrimEnd() }, 1)
+            Set-Content -LiteralPath $buildScriptPath -Value $buildText -Encoding UTF8
+          }
+          $verifyBuildText = Get-Content -LiteralPath $buildScriptPath -Raw
+          if ($verifyBuildText -notmatch 'UseAppHost=true' -or $verifyBuildText -notmatch 'GMP_APPHOST_REQUIRED_V13_7' -or $verifyBuildText -notmatch 'GMP\.App\.exe') {
+            throw 'Windows apphost patch v13.7 did not pass source verification.'
+          }
+          # Update the source-contract assertion to validate the application apphost, not an arbitrary EXE.
+          $buildTestPath = Join-Path $sourceRoot 'tests_build_pipeline.py'
+          $buildTestText = Get-Content -LiteralPath $buildTestPath -Raw
+          $oldExeAssertion = "            '*.exe',"
+          $newExeAssertions = "            'GMP_APPHOST_REQUIRED_V13_7',`r`n            'GMP.App.exe',"
+          if (-not $buildTestText.Contains($newExeAssertions)) {
+            if (-not $buildTestText.Contains($oldExeAssertion)) { throw 'Build-pipeline executable assertion anchor was not found.' }
+            $buildTestText = $buildTestText.Replace($oldExeAssertion, $newExeAssertions)
+            Set-Content -LiteralPath $buildTestPath -Value $buildTestText -Encoding UTF8
+          }
+          $buildTestVerify = Get-Content -LiteralPath $buildTestPath -Raw
+          if (-not $buildTestVerify.Contains('GMP_APPHOST_REQUIRED_V13_7') -or -not $buildTestVerify.Contains('GMP.App.exe')) {
+            throw 'Build-pipeline regression test does not validate the GMP.App.exe launcher.'
+          }
+
+          Write-Host 'Verified GMP.App.exe apphost publish and launcher selection.' -ForegroundColor Green
+
+          # GMP_SOURCE_FORMAT_NORMALIZATION_V1
+          # Normalize source-code whitespace/line endings only. Preserve legal originals,
+          # reference samples, generated binaries, model files and licensed assets byte-for-byte.
+          $formatExtensions = @('.cs', '.py', '.ps1', '.csproj', '.sln', '.yml')
+          $formatExcluded = @('.git', '.pytest_cache', 'bin', 'obj', 'artifacts', 'legal-library', 'reference-library')
+          $formatFiles = Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object {
+            $relative = [IO.Path]::GetRelativePath($sourceRoot, $_.FullName)
+            $parts = $relative -split '[\\/]'
+            ($formatExtensions -contains $_.Extension.ToLowerInvariant()) -and
+              -not ($parts | Where-Object { $formatExcluded -contains $_ })
+          }
+          $formatChanged = 0
+          foreach ($formatFile in $formatFiles) {
+            $originalText = [IO.File]::ReadAllText($formatFile.FullName)
+            $normalizedText = $originalText.Replace("`r`n", "`n").Replace("`r", "`n")
+            $formatLines = $normalizedText.Split([char]10)
+            for ($lineIndex = 0; $lineIndex -lt $formatLines.Length; $lineIndex++) {
+              $formatLines[$lineIndex] = $formatLines[$lineIndex].TrimEnd([char[]]@([char]32, [char]9))
+            }
+            $normalizedText = [string]::Join([Environment]::NewLine, $formatLines)
+            $normalizedText = $normalizedText.TrimEnd([char[]]@([char]10, [char]13)) + [Environment]::NewLine
+            if ($normalizedText -cne $originalText) {
+              [IO.File]::WriteAllText($formatFile.FullName, $normalizedText, [System.Text.UTF8Encoding]::new($false))
+              $formatChanged++
+            }
+          }
+          Write-Host "Normalized source formatting in $formatChanged code/config files; legal and reference originals were excluded." -ForegroundColor Green
+
+
+      - name: Package patched v13.7 source archive
         if: success() && steps.source.outputs.source_root != ''
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
-          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip'
+          $archivePath = Join-Path $env:RUNNER_TEMP 'GMP_NextGen_Audited_v13_7.zip'
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($sourceRoot, $archivePath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -558,14 +693,14 @@ jobs:
           Write-Host "Created patched source archive: $archivePath"
           Write-Host "SHA-256: $hash"
 
-      - name: Upload patched v13.4 source archive
+      - name: Upload patched v13.7 source archive
         if: success() && steps.source.outputs.source_root != ''
         uses: actions/upload-artifact@v6
         with:
-          name: GMP-NextGen-Source-v13.4
+          name: GMP-NextGen-Source-v13.7
           path: |
-            ${{ runner.temp }}/GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip
-            ${{ runner.temp }}/GMP_NextGen_Avalonia_Compatibility_Repair_v13_4_Audited.zip.sha256
+            ${{ runner.temp }}/GMP_NextGen_Audited_v13_7.zip
+            ${{ runner.temp }}/GMP_NextGen_Audited_v13_7.zip.sha256
           if-no-files-found: warn
           retention-days: 30
 
@@ -636,6 +771,43 @@ jobs:
           if ($workflowText -notmatch 'GMP_QWEN_LLVM_SYMBOLIZER_FALLBACK_V1') { throw 'Native Qwen crash diagnostics must include the LLVM PDB symbolizer fallback.' }
           Write-Host 'Offline llama + CrispEmbed bootstrap revision and checkout/cache invariants passed.' -ForegroundColor Green
 
+      - name: Apply and verify SQLite migration smoke test and disposal v13.11
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $testFile = Join-Path $sourceRoot 'GMP.Tests/Program.cs'
+          $source = Get-Content -LiteralPath $testFile -Raw
+          $start = $source.IndexOf('await using var verify = new GmpDbContext(options);', [StringComparison]::Ordinal)
+          if ($start -lt 0) { throw 'SQLite migration smoke-test verification declaration is missing; the preceding source overlay must insert it before disposal can be patched.' }
+          $endMarker = 'Assert(!(await verify.Database.GetPendingMigrationsAsync()).Any(), "Pending migrations remain after initialization.");'
+          $end = $source.IndexOf($endMarker, $start, [StringComparison]::Ordinal)
+          if ($end -lt $start) { throw 'SQLite migration smoke-test pending-migrations assertion is missing or occurs before its verification context.' }
+          $end += $endMarker.Length
+          $before = $source.Substring(0, $start)
+          $block = $source.Substring($start, $end - $start)
+          $after = $source.Substring($end)
+          # Always add an inner lexical scope inside the try block; the using declaration
+          # must end before the finally block deletes the SQLite database directory.
+          $indented = ($block -split "`r?`n" | ForEach-Object { '    ' + $_ }) -join "`r`n"
+          $source = $before + "{`r`n" + $indented + "`r`n    }`r`n" + $after
+          # GMP_SQLITE_CLEAR_POOLED_CONNECTIONS_BEFORE_TEMP_DIRECTORY_CLEANUP_V13_9_5
+          # Disposing DbContext is not sufficient when Microsoft.Data.Sqlite pooling retains
+          # native handles. Clear every pooled connection before deleting the smoke-test DB.
+          $clearPools = 'SqliteConnection.ClearAllPools();'
+          if (-not $source.Contains($clearPools)) {
+            $cleanupAnchor = '    finally { if (Directory.Exists(root)) Directory.Delete(root, true); }'
+            if (-not $source.Contains($cleanupAnchor)) { throw 'SQLite migration cleanup anchor was not found.' }
+            $source = $source.Replace($cleanupAnchor, '    finally {' + "`r`n" + '        SqliteConnection.ClearAllPools();' + "`r`n" + '        if (Directory.Exists(root)) Directory.Delete(root, true);' + "`r`n" + '    }')
+          }
+          Set-Content -LiteralPath $testFile -Value $source -Encoding UTF8
+          $verified = Get-Content -LiteralPath $testFile -Raw
+          if ($verified -notmatch '(?s)\{\s*await using var verify = new GmpDbContext\(options\);.*?Pending migrations remain after initialization\."\);\s*\}\s*\r?\n\s*\}\s*finally') {
+            throw 'SQLite verification context is not enclosed in a disposal scope before cleanup.'
+          }
+          if (-not $verified.Contains('SqliteConnection.ClearAllPools();')) { throw 'SQLite pooled connections are not cleared before migration smoke-test cleanup.' }
+          Write-Host 'SQLite verification context is scoped and disposed before cleanup.' -ForegroundColor Green
+
       - name: Run source and migration tests before downloading large runtimes
         shell: pwsh
         run: |
@@ -651,6 +823,15 @@ jobs:
           $sourceRoot = '${{ steps.source.outputs.source_root }}'
           dotnet build (Join-Path $sourceRoot 'GMP_NextGen.sln') --configuration Release --nologo --verbosity minimal
           if ($LASTEXITCODE -ne 0) { throw "C# solution preflight build failed with exit code $LASTEXITCODE." }
+
+      - name: Run C# integration and SQLite migration tests before downloading large runtimes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          Set-Location -LiteralPath $sourceRoot
+          dotnet run --project (Join-Path $sourceRoot 'GMP.Tests/GMP.Tests.csproj') --configuration Release --no-build
+          if ($LASTEXITCODE -ne 0) { throw "C# integration and SQLite migration tests failed with exit code $LASTEXITCODE." }
 
       # Restore any completed stage from earlier runs. A cache is saved after
       # every stage so the next run resumes instead of starting from zero.
@@ -712,6 +893,7 @@ jobs:
             ${{ runner.temp }}/gmp-offline-runtime
           key: gmp-offline-runtime-${{ github.run_id }}-${{ github.run_attempt }}-llama
 
+      # GMP_CRISPEMBED_LICENSE_LOCAL_COPY_V13_9
       - name: Build CrispEmbed E5 runtime and download multilingual E5 model
         shell: pwsh
         run: |
@@ -753,7 +935,132 @@ jobs:
             throw "Build script missing from selected source root: $sourceRoot"
           }
           Set-Location -LiteralPath $sourceRoot
+
+          # GMP_APPHOST_REQUIRED_V13_5
+          # The previous build accepted the first arbitrary runtime EXE (for example createdump.exe).
           ./scripts/build-windows.ps1 -Configuration Release -Runtime win-x64
+
+          $packagePath = Join-Path $sourceRoot 'artifacts/GMP-NextGen-win-x64.zip'
+          if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw 'Final Windows package ZIP is missing.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $packageArchive = [IO.Compression.ZipFile]::OpenRead($packagePath)
+          try {
+            $appEntry = $packageArchive.GetEntry('GMP.App.exe')
+            $dllEntry = $packageArchive.GetEntry('GMP.App.dll')
+            if (-not $appEntry -or $appEntry.Length -le 0) { throw 'Final ZIP does not contain a non-empty GMP.App.exe.' }
+            if (-not $dllEntry -or $dllEntry.Length -le 0) { throw 'Final ZIP does not contain a non-empty GMP.App.dll.' }
+            Write-Host "Verified application launcher in final ZIP: GMP.App.exe ($($appEntry.Length) bytes)" -ForegroundColor Green
+            Write-Host "Verified application assembly in final ZIP: GMP.App.dll ($($dllEntry.Length) bytes)" -ForegroundColor Green
+          }
+          finally { $packageArchive.Dispose() }
+
+      - name: Create Windows installer Setup.exe v13.11
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
+          $packagePath = Join-Path $sourceRoot 'artifacts/GMP-NextGen-win-x64.zip'
+          if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw 'Portable Windows package is missing; cannot create installer.' }
+
+          $installerRoot = Join-Path $env:RUNNER_TEMP 'gmp-installer-v13.11'
+          $appDir = Join-Path $installerRoot 'app'
+          $outputDir = Join-Path $sourceRoot 'artifacts'
+          New-Item -ItemType Directory -Force -Path $appDir,$outputDir | Out-Null
+          Expand-Archive -LiteralPath $packagePath -DestinationPath $appDir -Force
+          $appExe = Join-Path $appDir 'GMP.App.exe'
+          if (-not (Test-Path -LiteralPath $appExe -PathType Leaf)) {
+            $found = Get-ChildItem -LiteralPath $appDir -Filter 'GMP.App.exe' -File -Recurse | Select-Object -First 1
+            if (-not $found) { throw 'GMP.App.exe was not found in the extracted portable package.' }
+            $appDir = $found.Directory.FullName
+          }
+
+          $isccCandidates = @(
+            (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6/ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6/ISCC.exe'),
+            (Join-Path $env:ChocolateyInstall 'lib/innosetup/tools/ISCC.exe')
+          )
+          $iscc = $isccCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+          if (-not $iscc) {
+            if (-not (Get-Command choco.exe -ErrorAction SilentlyContinue)) { throw 'Inno Setup compiler is absent and Chocolatey is unavailable.' }
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 1641 -and $LASTEXITCODE -ne 3010) { throw "Inno Setup installation failed with exit code $LASTEXITCODE." }
+            $iscc = $isccCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+          }
+          if (-not $iscc -and $env:ChocolateyInstall) {
+            $iscc = Get-ChildItem -LiteralPath (Join-Path $env:ChocolateyInstall 'lib') -Filter ISCC.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $iscc) { throw 'Inno Setup compiler ISCC.exe was not found in standard or Chocolatey installation paths.' }
+          $logoPath = Join-Path $sourceRoot 'GMP.App/Assets/handshake-logo.png'
+          if (-not (Test-Path -LiteralPath $logoPath -PathType Leaf)) { throw 'The approved GMP handshake logo is missing; refusing to create a generic installer icon.' }
+          $setupIconPath = Join-Path $installerRoot 'GMP-Professional-Setup.ico'
+          python -c "from PIL import Image; im=Image.open(r'$logoPath').convert('RGBA'); im.save(r'$setupIconPath', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $setupIconPath -PathType Leaf)) { throw 'Could not create the branded GMP setup icon.' }
+          $issPath = Join-Path $installerRoot 'GMP-Professional-v13.11.iss'
+          $iss = @"
+          #define MyAppName "G.M.P. PROFESSIONAL"
+          #define MyAppVersion "13.11"
+          #define MyAppPublisher "G.M.P. PROFESSIONAL"
+          #define MyAppExeName "GMP.App.exe"
+
+          [Setup]
+          AppId={{A6F4B8D2-1C73-4D9A-9E25-7B3C8F10D642}
+          AppName={#MyAppName}
+          AppVersion={#MyAppVersion}
+          AppPublisher={#MyAppPublisher}
+          DefaultDirName={autopf}\GMP PROFESSIONAL
+          DefaultGroupName=G.M.P. PROFESSIONAL
+          DisableProgramGroupPage=yes
+          OutputDir=$outputDir
+          OutputBaseFilename=GMP-PROFESSIONAL-Setup-v13.11
+          Compression=lzma2/ultra64
+          SolidCompression=yes
+          WizardStyle=modern
+          SetupIconFile=$setupIconPath
+          ArchitecturesAllowed=x64
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=admin
+          UninstallDisplayName={#MyAppName}
+          UninstallDisplayIcon={app}\{#MyAppExeName}
+          CloseApplications=yes
+          RestartApplications=no
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+
+          [Files]
+          Source: "$appDir\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{autoprograms}\G.M.P. PROFESSIONAL"; Filename: "{app}\{#MyAppExeName}"
+          Name: "{autodesktop}\G.M.P. PROFESSIONAL"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\{#MyAppExeName}"; Description: "Launch G.M.P. PROFESSIONAL"; Flags: postinstall nowait skipifsilent
+          "@
+          Set-Content -LiteralPath $issPath -Value $iss -Encoding UTF8
+          & $iscc $issPath
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
+
+          $setupPath = Join-Path $outputDir 'GMP-PROFESSIONAL-Setup-v13.11.exe'
+          if (-not (Test-Path -LiteralPath $setupPath -PathType Leaf)) { throw 'Setup.exe was not generated.' }
+          if ((Get-Item -LiteralPath $setupPath).Length -lt 1MB) { throw 'Setup.exe is unexpectedly small; refusing to publish an incomplete installer.' }
+          $setupHash = (Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$setupPath.sha256" -Value "$setupHash  $(Split-Path -Leaf $setupPath)" -Encoding ascii
+          Write-Host "Created verified installer: $setupPath" -ForegroundColor Green
+          Write-Host "Installer SHA-256: $setupHash"
+
+      - name: Upload Windows installer Setup.exe
+        uses: actions/upload-artifact@v6
+        with:
+          name: GMP-NextGen-Windows-x64-Setup
+          path: |
+            ${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.11.exe
+            ${{ steps.source.outputs.source_root }}/artifacts/GMP-PROFESSIONAL-Setup-v13.11.exe.sha256
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Preserve native Qwen crash analysis inputs
         if: failure()
