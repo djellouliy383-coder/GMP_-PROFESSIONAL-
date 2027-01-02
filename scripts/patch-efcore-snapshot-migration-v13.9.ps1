@@ -145,7 +145,9 @@ function Move-SnapshotNavigationAfterRelationship(
     Write-Host "Verified EF snapshot navigation order: $PrincipalEntity.$NavigationName after $DependentEntity." -ForegroundColor Green
 }
 
-Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.EconomicOperator' 'GMP.Core.Entities.EconomicOperatorHistory' 'History'
+if ($snapshot.Text.Contains('e.Navigation("History")') -or -not $snapshot.Text.Contains('WithMany("History")')) {
+    throw 'EconomicOperator.History must be normalized by the v13.8 runtime/database overlay before EF snapshot reconciliation.'
+}
 Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.FinancialWorkingPaper' 'GMP.Core.Entities.FinancialWorkingPaperLine' 'Lines'
 Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.SpecificationDocument' 'GMP.Core.Entities.SpecificationClause' 'Clauses'
 Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.SpecificationDocument' 'GMP.Core.Entities.SpecificationVersion' 'Versions'
