@@ -41,9 +41,9 @@ $relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringCo
 if ($relationshipIndex -lt 0) {
     throw 'FinancialWorkingPaperLine.Paper inverse WithMany("Lines") relationship is missing.'
 }
-# Remove both the real inline snapshot form and any stale standalone form.
-$snapshot.Text = $snapshot.Text.Replace($inlineNavigation, '')
+# Remove any stale standalone form as a whole line before removing the inline form.
 $snapshot.Text = $snapshot.Text.Replace($workingPaperNavigation, '')
+$snapshot.Text = $snapshot.Text.Replace($inlineNavigation, '')
 $relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
 $relationshipLineEnd = $snapshot.Text.IndexOf([Environment]::NewLine, $relationshipIndex, [StringComparison]::Ordinal)
 if ($relationshipLineEnd -lt 0) { $relationshipLineEnd = $snapshot.Text.Length }
