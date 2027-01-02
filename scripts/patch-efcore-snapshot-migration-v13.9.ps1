@@ -154,6 +154,146 @@ Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.SpecificationDocumen
 Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.CommitteeRecord' 'GMP.Core.Entities.CommitteeMember' 'Members'
 Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.CommitteeRecord' 'GMP.Core.Entities.CommitteeMinutesDraft' 'MinutesDrafts'
 
+# GMP_EFCORE_FOREIGN_KEY_INDEX_RECONCILIATION_V13_15
+# The current DbContext model contains 30 convention-created FK indexes that
+# the archived snapshot and migration chain omitted. Register the indexes in
+# the snapshot AND add a forward migration; snapshot-only changes would leave
+# already-created databases without the indexes.
+$foreignKeyIndexes = @(
+    @{ Entity='GMP.Core.Entities.WorkMeasurementRecord'; Property='DealDocumentId'; Table='work_measurement_records'; Name='IX_work_measurement_records_DealDocumentId' },
+    @{ Entity='GMP.Core.Entities.WorkMeasurementRecord'; Property='FinancialLineId'; Table='work_measurement_records'; Name='IX_work_measurement_records_FinancialLineId' },
+    @{ Entity='GMP.Core.Entities.TechnicalTestRecord'; Property='DealDocumentId'; Table='technical_test_records'; Name='IX_technical_test_records_DealDocumentId' },
+    @{ Entity='GMP.Core.Entities.TechnicalTestRecord'; Property='EngineerAssignmentId'; Table='technical_test_records'; Name='IX_technical_test_records_EngineerAssignmentId' },
+    @{ Entity='GMP.Core.Entities.SiteVisitRecord'; Property='DealDocumentId'; Table='site_visit_records'; Name='IX_site_visit_records_DealDocumentId' },
+    @{ Entity='GMP.Core.Entities.SiteVisitRecord'; Property='EngineerAssignmentId'; Table='site_visit_records'; Name='IX_site_visit_records_EngineerAssignmentId' },
+    @{ Entity='GMP.Core.Entities.ReceptionReservationRecord'; Property='ResolutionDealDocumentId'; Table='reception_reservation_records'; Name='IX_reception_reservation_records_ResolutionDealDocumentId' },
+    @{ Entity='GMP.Core.Entities.ProjectReceptionRecord'; Property='DealDocumentId'; Table='project_reception_records'; Name='IX_project_reception_records_DealDocumentId' },
+    @{ Entity='GMP.Core.Entities.ProjectReceptionRecord'; Property='EngineerAssignmentId'; Table='project_reception_records'; Name='IX_project_reception_records_EngineerAssignmentId' },
+    @{ Entity='GMP.Core.Entities.ProjectProgressSnapshot'; Property='EngineerAssignmentId'; Table='project_progress_snapshots'; Name='IX_project_progress_snapshots_EngineerAssignmentId' },
+    @{ Entity='GMP.Core.Entities.OfficeStaffMovementRecord'; Property='SupportingGeneralDocumentId'; Table='office_staff_movements'; Name='IX_office_staff_movements_SupportingGeneralDocumentId' },
+    @{ Entity='GMP.Core.Entities.OfficeSignatureDelegationRecord'; Property='DelegateStaffId'; Table='office_signature_delegations'; Name='IX_office_signature_delegations_DelegateStaffId' },
+    @{ Entity='GMP.Core.Entities.OfficeSignatureDelegationRecord'; Property='SupportingGeneralDocumentId'; Table='office_signature_delegations'; Name='IX_office_signature_delegations_SupportingGeneralDocumentId' },
+    @{ Entity='GMP.Core.Entities.OfficeHandoverRecord'; Property='DeliveringStaffId'; Table='office_handover_records'; Name='IX_office_handover_records_DeliveringStaffId' },
+    @{ Entity='GMP.Core.Entities.OfficeHandoverRecord'; Property='ReceivingStaffId'; Table='office_handover_records'; Name='IX_office_handover_records_ReceivingStaffId' },
+    @{ Entity='GMP.Core.Entities.OfficeCommitteeMemberRecord'; Property='OfficeStaffRecordId'; Table='office_committee_members'; Name='IX_office_committee_members_OfficeStaffRecordId' },
+    @{ Entity='GMP.Core.Entities.EngineerAssignment'; Property='AppointmentDealDocumentId'; Table='engineer_assignments'; Name='IX_engineer_assignments_AppointmentDealDocumentId' },
+    @{ Entity='GMP.Core.Entities.DealCorrespondenceRecord'; Property='CorrectiveActionRecordId'; Table='deal_correspondence_records'; Name='IX_deal_correspondence_records_CorrectiveActionRecordId' },
+    @{ Entity='GMP.Core.Entities.DealCorrespondenceRecord'; Property='EngineerAssignmentId'; Table='deal_correspondence_records'; Name='IX_deal_correspondence_records_EngineerAssignmentId' },
+    @{ Entity='GMP.Core.Entities.DealCorrespondenceRecord'; Property='PrimaryDealDocumentId'; Table='deal_correspondence_records'; Name='IX_deal_correspondence_records_PrimaryDealDocumentId' },
+    @{ Entity='GMP.Core.Entities.DealCorrespondenceRecord'; Property='ReceptionReservationRecordId'; Table='deal_correspondence_records'; Name='IX_deal_correspondence_records_ReceptionReservationRecordId' },
+    @{ Entity='GMP.Core.Entities.DealCorrespondenceRecord'; Property='RelatedCorrespondenceId'; Table='deal_correspondence_records'; Name='IX_deal_correspondence_records_RelatedCorrespondenceId' },
+    @{ Entity='GMP.Core.Entities.DealCorrespondenceRecord'; Property='ResponseDealDocumentId'; Table='deal_correspondence_records'; Name='IX_deal_correspondence_records_ResponseDealDocumentId' },
+    @{ Entity='GMP.Core.Entities.CorrectiveActionRecord'; Property='EngineerAssignmentId'; Table='corrective_action_records'; Name='IX_corrective_action_records_EngineerAssignmentId' },
+    @{ Entity='GMP.Core.Entities.CorrectiveActionRecord'; Property='ReceptionReservationId'; Table='corrective_action_records'; Name='IX_corrective_action_records_ReceptionReservationId' },
+    @{ Entity='GMP.Core.Entities.CorrectiveActionRecord'; Property='SiteVisitRecordId'; Table='corrective_action_records'; Name='IX_corrective_action_records_SiteVisitRecordId' },
+    @{ Entity='GMP.Core.Entities.CorrectiveActionRecord'; Property='SupportingDealDocumentId'; Table='corrective_action_records'; Name='IX_corrective_action_records_SupportingDealDocumentId' },
+    @{ Entity='GMP.Core.Entities.CorrectiveActionRecord'; Property='TechnicalTestRecordId'; Table='corrective_action_records'; Name='IX_corrective_action_records_TechnicalTestRecordId' },
+    @{ Entity='GMP.Core.Entities.CorrectiveActionRecord'; Property='VerificationDealDocumentId'; Table='corrective_action_records'; Name='IX_corrective_action_records_VerificationDealDocumentId' },
+    @{ Entity='GMP.Core.Entities.CommitteeMinutesExport'; Property='DealDocumentId'; Table='committee_minutes_exports'; Name='IX_committee_minutes_exports_DealDocumentId' }
+)
+if ($foreignKeyIndexes.Count -ne 30 -or @($foreignKeyIndexes.Name | Select-Object -Unique).Count -ne 30) {
+    throw 'Foreign-key index reconciliation must contain exactly 30 unique index definitions.'
+}
+$closingModelIndex = -1
+for ($lineIndex = $script:SnapshotLines.Count - 1; $lineIndex -ge 0; $lineIndex--) {
+    if ($script:SnapshotLines[$lineIndex] -eq '    }') { $closingModelIndex = $lineIndex; break }
+}
+if ($closingModelIndex -lt 0) { throw 'Could not find the end of GmpDbContextModelSnapshot.ConfigureModel.' }
+foreach ($index in $foreignKeyIndexes) {
+    $declaration = '        b.Entity("' + $index.Entity + '", e => e.HasIndex("' + $index.Property + '"));'
+    if (-not $script:SnapshotLines.Contains($declaration)) {
+        $script:SnapshotLines.Insert($closingModelIndex, $declaration)
+        $closingModelIndex++
+    }
+}
+foreach ($index in $foreignKeyIndexes) {
+    $declaration = '        b.Entity("' + $index.Entity + '", e => e.HasIndex("' + $index.Property + '"));'
+    if (@($script:SnapshotLines | Where-Object { $_ -eq $declaration }).Count -ne 1) {
+        throw "Snapshot index declaration is missing or duplicated: $($index.Name)"
+    }
+}
+$snapshot.Text = [string]::Join($sourceNewline, $script:SnapshotLines.ToArray())
+Write-Source $snapshot $snapshot.Text
+
+$migrationPath = Join-Path $SourceRoot 'GMP.Data/Migrations/202701020001_ForeignKeyPerformanceIndexes.cs'
+$upSql = ($foreignKeyIndexes | ForEach-Object {
+    'CREATE INDEX IF NOT EXISTS "' + $_.Name + '" ON "' + $_.Table + '" ("' + $_.Property + '");'
+}) -join [Environment]::NewLine
+$downSql = ($foreignKeyIndexes | ForEach-Object {
+    'DROP INDEX IF EXISTS "' + $_.Name + '";'
+}) -join [Environment]::NewLine
+$migrationContent = @'
+using GMP.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+namespace GMP.Data.Migrations;
+
+[DbContext(typeof(GmpDbContext))]
+[Migration("202701020001_ForeignKeyPerformanceIndexes")]
+public sealed class ForeignKeyPerformanceIndexes : Migration
+{
+    protected override void Up(MigrationBuilder m) => m.Sql("""
+__UP_SQL__
+""");
+
+    protected override void Down(MigrationBuilder m) => m.Sql("""
+__DOWN_SQL__
+""");
+
+    protected override void BuildTargetModel(ModelBuilder modelBuilder) => GmpDbContextModelSnapshot.ConfigureModel(modelBuilder);
+}
+'@
+$migrationContent = $migrationContent.Replace('__UP_SQL__', $upSql).Replace('__DOWN_SQL__', $downSql)
+if (Test-Path -LiteralPath $migrationPath -PathType Leaf) {
+    $existingMigration = [IO.File]::ReadAllText($migrationPath)
+    if ($existingMigration -ne $migrationContent) {
+        throw 'Foreign-key index migration already exists with different content; refusing to overwrite it.'
+    }
+} else {
+    [IO.File]::WriteAllText($migrationPath, $migrationContent, [Text.UTF8Encoding]::new($false))
+}
+$migrationCheck = [IO.File]::ReadAllText($migrationPath)
+foreach ($index in $foreignKeyIndexes) {
+    $sql = 'CREATE INDEX IF NOT EXISTS "' + $index.Name + '" ON "' + $index.Table + '" ("' + $index.Property + '");'
+    if (-not $migrationCheck.Contains($sql)) { throw "Forward migration is missing index SQL: $($index.Name)" }
+}
+Write-Host 'EF Core v13.15 reconciliation passed: 30 FK indexes are present in the snapshot and a forward SQLite migration.' -ForegroundColor Green
+
+$pythonIndexRows = ($foreignKeyIndexes | ForEach-Object {
+    "    ('$($_.Entity)', '$($_.Property)', '$($_.Table)', '$($_.Name)'),"
+}) -join [Environment]::NewLine
+$indexTest = @'
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+EXPECTED = [
+__EXPECTED_INDEX_ROWS__
+]
+
+def test_all_thirty_fk_indexes_are_in_the_ef_snapshot():
+    snapshot = (ROOT / "GMP.Data/Migrations/GmpDbContextModelSnapshot.cs").read_text(encoding="utf-8")
+    assert len(EXPECTED) == 30
+    for entity, prop, table, name in EXPECTED:
+        declaration = f'b.Entity("{entity}", e => e.HasIndex("{prop}"));'
+        assert declaration in snapshot, f"Missing EF snapshot index: {name}"
+        assert snapshot.count(declaration) == 1, f"Duplicate EF snapshot index: {name}"
+
+def test_all_thirty_fk_indexes_have_a_forward_and_rollback_migration():
+    migration = (ROOT / "GMP.Data/Migrations/202701020001_ForeignKeyPerformanceIndexes.cs").read_text(encoding="utf-8")
+    for entity, prop, table, name in EXPECTED:
+        up = f'CREATE INDEX IF NOT EXISTS "{name}" ON "{table}" ("{prop}");'
+        down = f'DROP INDEX IF EXISTS "{name}";'
+        assert up in migration, f"Missing forward index migration: {name}"
+        assert down in migration, f"Missing rollback index migration: {name}"
+    assert migration.count("CREATE INDEX IF NOT EXISTS") == 30
+    assert migration.count("DROP INDEX IF EXISTS") == 30
+'@
+$indexTest = $indexTest.Replace('__EXPECTED_INDEX_ROWS__', $pythonIndexRows)
+$indexTestPath = Join-Path $SourceRoot 'tests_efcore_fk_indexes_v13_15.py'
+[IO.File]::WriteAllText($indexTestPath, $indexTest, [Text.UTF8Encoding]::new($false))
+
 $snapshot.Text = [string]::Join($sourceNewline, $script:SnapshotLines.ToArray())
 Write-Source $snapshot $snapshot.Text
 
