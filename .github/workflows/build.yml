@@ -208,7 +208,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $sourceRoot = '\${{ steps.source.outputs.source_root }}'
+          $sourceRoot = '${{ steps.source.outputs.source_root }}'
           if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'GMP_NextGen.sln'))) {
             throw "Validated source root is missing before audit capture: $sourceRoot"
           }
@@ -232,7 +232,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: GMP-source-audit-\${{ github.run_number }}
-          path: \${{ runner.temp }}/GMP-source-audit.zip
+          path: ${{ runner.temp }}/GMP-source-audit.zip
           if-no-files-found: error
           retention-days: 7
 
