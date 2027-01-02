@@ -30,30 +30,29 @@ if ($snapshot.Text.Contains('e.Navigation("History")') -or
 }
 Write-Source $snapshot $snapshot.Text
 
-# Repair the FinancialWorkingPaper.Lines snapshot ordering. EF Core's generated
-# snapshot may emit the collection navigation before its inverse relationship.
-# Navigation() is only valid after WithMany("Lines") has created that metadata.
+# Repair the FinancialWorkingPaper.Lines snapshot ordering in the actual generated shape.
+# The source ZIP emits the principal navigation inline in the principal's HasOne block,
+# BEFORE the dependent entity's WithMany("Lines") relationship creates that navigation.
+# Remove every premature navigation call and add one standalone call after WithMany.
 $workingPaperNavigation = '        b.Entity("GMP.Core.Entities.FinancialWorkingPaper", e => e.Navigation("Lines"));'
 $workingPaperRelationship = '.WithMany("Lines")'
-$navigationIndex = $snapshot.Text.IndexOf($workingPaperNavigation, [StringComparison]::Ordinal)
+$inlineNavigation = ' e.Navigation("Lines");'
 $relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
-if ($navigationIndex -ge 0) {
-    if ($relationshipIndex -lt 0) {
-        throw 'FinancialWorkingPaper.Lines navigation exists but its inverse WithMany("Lines") relationship is missing.'
-    }
-    if ($navigationIndex -lt $relationshipIndex) {
-        $snapshot.Text = $snapshot.Text.Replace($workingPaperNavigation, '')
-        $relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
-        $relationshipLineEnd = $snapshot.Text.IndexOf([Environment]::NewLine, $relationshipIndex, [StringComparison]::Ordinal)
-        if ($relationshipLineEnd -lt 0) { $relationshipLineEnd = $snapshot.Text.Length }
-        $snapshot.Text = $snapshot.Text.Insert($relationshipLineEnd, [Environment]::NewLine + $workingPaperNavigation)
-    }
+if ($relationshipIndex -lt 0) {
+    throw 'FinancialWorkingPaperLine.Paper inverse WithMany("Lines") relationship is missing.'
 }
+# Remove both the real inline snapshot form and any stale standalone form.
+$snapshot.Text = $snapshot.Text.Replace($inlineNavigation, '')
+$snapshot.Text = $snapshot.Text.Replace($workingPaperNavigation, '')
+$relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
+$relationshipLineEnd = $snapshot.Text.IndexOf([Environment]::NewLine, $relationshipIndex, [StringComparison]::Ordinal)
+if ($relationshipLineEnd -lt 0) { $relationshipLineEnd = $snapshot.Text.Length }
+$snapshot.Text = $snapshot.Text.Insert($relationshipLineEnd, [Environment]::NewLine + $workingPaperNavigation)
 $verifiedRelationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
 $verifiedNavigationIndex = $snapshot.Text.IndexOf($workingPaperNavigation, [StringComparison]::Ordinal)
-if ($verifiedRelationshipIndex -lt 0 -or
-    ($verifiedNavigationIndex -ge 0 -and $verifiedNavigationIndex -lt $verifiedRelationshipIndex)) {
-    throw 'FinancialWorkingPaper.Lines snapshot navigation ordering verification failed.'
+if ($verifiedRelationshipIndex -lt 0 -or $verifiedNavigationIndex -le $verifiedRelationshipIndex -or
+    $snapshot.Text.Contains($inlineNavigation)) {
+    throw 'FinancialWorkingPaper.Lines snapshot navigation is not deferred until after its inverse relationship.'
 }
 Write-Source $snapshot $snapshot.Text
 # Defer SpecificationDocument collection navigations until both inverse
@@ -285,7 +284,13 @@ def test_financial_working_paper_lines_navigation_follows_inverse_relationship()
     relationship = snapshot.find('.WithMany("Lines")')
     navigation = snapshot.find('b.Entity("GMP.Core.Entities.FinancialWorkingPaper", e => e.Navigation("Lines"));')
     assert relationship >= 0
-    assert navigation < 0 or navigation > relationship
+    assert navigation > relationship
+    assert ' e.Navigation("Lines");' not in snapshot
+
+def test_financial_working_paper_principal_snapshot_does_not_configure_lines_prematurely():
+    snapshot = (ROOT / "GMP.Data/Migrations/GmpDbContextModelSnapshot.cs").read_text(encoding="utf-8")
+    principal = next(line for line in snapshot.splitlines() if 'b.Entity("GMP.Core.Entities.FinancialWorkingPaper", e =>' in line and 'HasOne(' in line)
+    assert 'Navigation("Lines")' not in principal
 
 def test_workspace_migration_creates_general_documents_table():
     migration = (ROOT / "GMP.Data/Migrations/202611100004_WorkspaceCompletion.cs").read_text(encoding="utf-8")
