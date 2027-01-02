@@ -188,7 +188,7 @@ await Check("Fresh SQLite migration builds EF snapshot and preserves existing re
             var modelDiffer = db.GetService<IMigrationsModelDiffer>();
             var modelChanges = modelDiffer.GetDifferences(
                 initializedSnapshotModel.GetRelationalModel(),
-                db.Model.GetRelationalModel());
+                db.GetService<IDesignTimeModel>().Model.GetRelationalModel());
             foreach (var operation in modelChanges)
             {
                 var details = operation.GetType().GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
