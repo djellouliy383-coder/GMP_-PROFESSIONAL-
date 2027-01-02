@@ -14,124 +14,103 @@ function Write-Source($File, [string]$Text) {
     [IO.File]::WriteAllText($File.Path, $Text, [Text.UTF8Encoding]::new($false))
 }
 
-# 1) Remove premature EF snapshot navigation registration; the relationship
-# configured later in the snapshot creates the navigation correctly.
+# 1) Reconcile collection-navigation declarations with their exact inverse relationship.
+# EF's generated snapshot may emit the principal Navigation() call before the
+# dependent HasOne(...).WithMany(...) block. Move each declaration immediately
+# after its own dependent relationship. Scope matching by BOTH entity types and
+# navigation name; never count a navigation name globally (e.g. several entities
+# legitimately have a collection named Members).
 $snapshot = Read-Source 'GMP.Data/Migrations/GmpDbContextModelSnapshot.cs'
-$badNavigation = '        b.Entity("GMP.Core.Entities.EconomicOperator", e => e.Navigation("History"));'
-if ($snapshot.Text.Contains($badNavigation)) {
-    $snapshot.Text = $snapshot.Text.Replace($badNavigation, '')
-} elseif ($snapshot.Text.Contains('e.Navigation("History")') -and
-          $snapshot.Text.IndexOf('e.Navigation("History")') -lt $snapshot.Text.IndexOf('WithMany("History")')) {
-    throw 'Unexpected EconomicOperator.History snapshot layout; refusing an unsafe migration-model edit.'
-}
-if ($snapshot.Text.Contains('e.Navigation("History")') -or
-    -not $snapshot.Text.Contains('WithMany("History")')) {
-    throw 'EconomicOperator.History migration snapshot verification failed.'
-}
-Write-Source $snapshot $snapshot.Text
-
-# Repair the FinancialWorkingPaper.Lines snapshot ordering in the actual generated shape.
-# The source ZIP emits the principal navigation inline in the principal's HasOne block,
-# BEFORE the dependent entity's WithMany("Lines") relationship creates that navigation.
-# Remove every premature navigation call and add one standalone call after WithMany.
-$workingPaperNavigation = '        b.Entity("GMP.Core.Entities.FinancialWorkingPaper", e => e.Navigation("Lines"));'
-$workingPaperRelationship = '.WithMany("Lines")'
-$inlineNavigation = ' e.Navigation("Lines");'
-$relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
-if ($relationshipIndex -lt 0) {
-    throw 'FinancialWorkingPaperLine.Paper inverse WithMany("Lines") relationship is missing.'
-}
-if ($snapshot.Text.IndexOf($workingPaperRelationship, $relationshipIndex + $workingPaperRelationship.Length, [StringComparison]::Ordinal) -ge 0) {
-    throw 'More than one WithMany("Lines") relationship was found; refusing an ambiguous snapshot edit.'
-}
-# Remove stale forms, then insert after the complete relationship line. Do not use
-# Environment.NewLine to locate source text: ZIP archives may preserve LF while
-# the Windows runner reports CRLF. That mismatch previously appended the line at EOF.
-$snapshot.Text = $snapshot.Text.Replace($workingPaperNavigation, '')
-$snapshot.Text = $snapshot.Text.Replace($inlineNavigation, '')
-$relationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
-$lineFeedIndex = $snapshot.Text.IndexOf("`n", $relationshipIndex, [StringComparison]::Ordinal)
-if ($lineFeedIndex -lt 0) {
-    throw 'The FinancialWorkingPaperLine relationship is not terminated by a newline; refusing to append navigation at EOF.'
-}
-$sourceNewline = if ($snapshot.Text.Contains("`r`n")) { "`r`n" } else { "`n" }
-$insertIndex = $lineFeedIndex + 1
-$snapshot.Text = $snapshot.Text.Insert($insertIndex, $workingPaperNavigation + $sourceNewline)
-$verifiedRelationshipIndex = $snapshot.Text.IndexOf($workingPaperRelationship, [StringComparison]::Ordinal)
-$verifiedNavigationIndex = $snapshot.Text.IndexOf($workingPaperNavigation, [StringComparison]::Ordinal)
-if ($verifiedRelationshipIndex -lt 0 -or $verifiedNavigationIndex -le $verifiedRelationshipIndex -or
-    $snapshot.Text.Contains($inlineNavigation) -or
-    $snapshot.Text.IndexOf($workingPaperNavigation, $verifiedNavigationIndex + $workingPaperNavigation.Length, [StringComparison]::Ordinal) -ge 0) {
-    throw 'FinancialWorkingPaper.Lines snapshot navigation is not deferred exactly once after its inverse relationship.'
-}
-Write-Source $snapshot $snapshot.Text
-
-# Reconcile CommitteeRecord collection navigations against the relationships
-# actually present in this source archive. Older source revisions do not model
-# Members/MinutesDrafts at all; retaining stale Navigation() calls breaks EF snapshots.
-$committeeNavigationNames = @('Members', 'MinutesDrafts')
 $crlf = ([char]13).ToString() + ([char]10).ToString()
 $lf = ([char]10).ToString()
 $sourceNewline = if ($snapshot.Text.Contains($crlf)) { $crlf } else { $lf }
-foreach ($navigationName in $committeeNavigationNames) {
-    $relationship = '.WithMany("' + $navigationName + '")'
-    $navigationCall = 'e.Navigation("' + $navigationName + '");'
-    $deferredNavigation = '        b.Entity("GMP.Core.Entities.CommitteeRecord", e => e.Navigation("' + $navigationName + '"));'
-    $relationshipCount = [regex]::Matches($snapshot.Text, [regex]::Escape($relationship)).Count
-    $navigationCount = [regex]::Matches($snapshot.Text, [regex]::Escape($navigationCall)).Count
-    if ($relationshipCount -gt 1) {
-        throw "CommitteeRecord.$navigationName has multiple inverse relationships; refusing an ambiguous snapshot rewrite."
-    }
-    if ($navigationCount -eq 0) { continue }
 
-    # Remove stale/early calls first. If the inverse relationship exists,
-    # re-add exactly one navigation declaration after that relationship.
-    $snapshot.Text = $snapshot.Text.Replace($navigationCall, '')
-    if ($relationshipCount -eq 0) {
-        if ($snapshot.Text.Contains($navigationCall)) {
-            throw "Orphan CommitteeRecord.$navigationName navigation remained after cleanup."
-        }
-        Write-Host "Removed stale CommitteeRecord.$navigationName snapshot navigation; no inverse relationship exists in this source revision."
-        continue
+function Move-SnapshotNavigationAfterRelationship(
+    [string]$PrincipalEntity,
+    [string]$DependentEntity,
+    [string]$NavigationName
+) {
+    $principalEscaped = [regex]::Escape($PrincipalEntity)
+    $dependentEscaped = [regex]::Escape($DependentEntity)
+    $navigationEscaped = [regex]::Escape($NavigationName)
+    $navigationCall = 'e.Navigation("' + $NavigationName + '");'
+
+    # Require one exact dependent-side relationship. This prevents an unrelated
+    # entity's identically named navigation from satisfying the check.
+    $relationshipPattern = '(?m)^[ \t]*b\.Entity\("' + $dependentEscaped + '"[^\r\n]*HasOne\("' + $principalEscaped + '"[^\r\n]*\.WithMany\("' + $navigationEscaped + '"\)[^\r\n]*\);\r?$'
+    $relationshipMatches = [regex]::Matches($snapshot.Text, $relationshipPattern)
+    if ($relationshipMatches.Count -ne 1) {
+        throw "$PrincipalEntity.$NavigationName expected exactly one $DependentEntity inverse relationship; found $($relationshipMatches.Count)."
     }
 
-    $relationshipIndex = $snapshot.Text.IndexOf($relationship, [StringComparison]::Ordinal)
-    $lineFeedIndex = $snapshot.Text.IndexOf([char]10, $relationshipIndex)
-    if ($relationshipIndex -lt 0 -or $lineFeedIndex -lt 0) {
-        throw "CommitteeRecord.$navigationName inverse relationship has no safe line insertion point."
+    # Locate the declaration only on the principal entity's own generated
+    # b.Entity line. This leaves other entities' Members/History/etc untouched.
+    $navigationLinePattern = '(?m)^(?<line>[ \t]*b\.Entity\("' + $principalEscaped + '"[^\r\n]*e\.Navigation\("' + $navigationEscaped + '"\);[^\r\n]*)\r?$'
+    $navigationLineMatches = [regex]::Matches($snapshot.Text, $navigationLinePattern)
+    if ($navigationLineMatches.Count -ne 1) {
+        throw "$PrincipalEntity.$NavigationName expected exactly one principal navigation declaration; found $($navigationLineMatches.Count)."
+    }
+
+    $navigationLine = $navigationLineMatches[0].Groups['line'].Value
+    if ([regex]::Matches($navigationLine, [regex]::Escape($navigationCall)).Count -ne 1) {
+        throw "$PrincipalEntity.$NavigationName navigation declaration is duplicated or malformed."
+    }
+
+    $cleanLine = $navigationLine.Replace($navigationCall, '')
+    # A standalone expression-bodied Navigation() line becomes invalid when
+    # its only expression is removed; an empty generated entity block is also
+    # unnecessary. Remove only that principal line, not any other entity line.
+    if ($cleanLine -match 'b\.Entity\("[^"]+",\s*e\s*=>\s*\);\s*$' -or
+        $cleanLine -match 'b\.Entity\("[^"]+",\s*e\s*=>\s*\{\s*\}\);\s*$') {
+        $cleanLine = ''
+    }
+    $snapshot.Text = $snapshot.Text.Remove(
+        $navigationLineMatches[0].Groups['line'].Index,
+        $navigationLineMatches[0].Groups['line'].Length
+    ).Insert(
+        $navigationLineMatches[0].Groups['line'].Index,
+        $cleanLine
+    )
+
+    # Re-find the dependent relationship after the scoped line replacement,
+    # then insert the declaration after its complete source line. Preserve the
+    # ZIP's LF/CRLF convention; do not use Environment.NewLine as a search key.
+    $relationshipMatches = [regex]::Matches($snapshot.Text, $relationshipPattern)
+    if ($relationshipMatches.Count -ne 1) {
+        throw "$PrincipalEntity.$NavigationName relationship changed during the scoped snapshot rewrite."
+    }
+    $relationshipEnd = $relationshipMatches[0].Index + $relationshipMatches[0].Length
+    $lineFeedIndex = $snapshot.Text.IndexOf([char]10, $relationshipEnd)
+    if ($lineFeedIndex -lt 0) {
+        throw "$PrincipalEntity.$NavigationName relationship has no terminating newline; refusing an EOF append."
+    }
+
+    $deferredNavigation = '        b.Entity("' + $PrincipalEntity + '", e => e.Navigation("' + $NavigationName + '"));'
+    if ([regex]::Matches($snapshot.Text, [regex]::Escape($deferredNavigation)).Count -ne 0) {
+        throw "$PrincipalEntity.$NavigationName deferred declaration already exists unexpectedly."
     }
     $snapshot.Text = $snapshot.Text.Insert($lineFeedIndex + 1, $deferredNavigation + $sourceNewline)
-    $verifiedRelationship = $snapshot.Text.IndexOf($relationship, [StringComparison]::Ordinal)
-    $verifiedNavigation = $snapshot.Text.IndexOf($deferredNavigation, [StringComparison]::Ordinal)
-    if ($verifiedNavigation -le $verifiedRelationship -or
-        [regex]::Matches($snapshot.Text, [regex]::Escape($deferredNavigation)).Count -ne 1) {
-        throw "CommitteeRecord.$navigationName navigation was not deferred exactly once after its inverse relationship."
-    }
-}
-Write-Source $snapshot $snapshot.Text
 
-# Defer SpecificationDocument collection navigations until both inverse
-# relationships (Clauses and Versions) have been registered.
-$badSpecificationNavigation = '        b.Entity("GMP.Core.Entities.SpecificationDocument", e => { e.HasOne("GMP.Core.Entities.ProcurementDeal", null).WithMany().HasForeignKey("ProcurementDealId").OnDelete(DeleteBehavior.Restrict).IsRequired(); e.Navigation("Clauses"); e.Navigation("Versions"); });'
-$cleanSpecificationRelationship = '        b.Entity("GMP.Core.Entities.SpecificationDocument", e => { e.HasOne("GMP.Core.Entities.ProcurementDeal", null).WithMany().HasForeignKey("ProcurementDealId").OnDelete(DeleteBehavior.Restrict).IsRequired(); });'
-$deferredSpecificationNavigation = '        b.Entity("GMP.Core.Entities.SpecificationDocument", e => { e.Navigation("Clauses"); e.Navigation("Versions"); });'
-$specificationVersionRelationship = '        b.Entity("GMP.Core.Entities.SpecificationVersion", e => { e.HasOne("GMP.Core.Entities.SpecificationDocument", "Document").WithMany("Versions").HasForeignKey("SpecificationDocumentId").OnDelete(DeleteBehavior.Cascade).IsRequired(); e.Navigation("Document"); });'
-$specificationClauseRelationship = '        b.Entity("GMP.Core.Entities.SpecificationClause", e => { e.HasOne("GMP.Core.Entities.SpecificationDocument", "Document").WithMany("Clauses").HasForeignKey("SpecificationDocumentId").OnDelete(DeleteBehavior.Cascade).IsRequired();'
-if ($snapshot.Text.Contains($badSpecificationNavigation)) {
-    $snapshot.Text = $snapshot.Text.Replace($badSpecificationNavigation, $cleanSpecificationRelationship)
+    $verifiedRelationship = [regex]::Matches($snapshot.Text, $relationshipPattern)
+    $verifiedNavigationCount = [regex]::Matches($snapshot.Text, [regex]::Escape($deferredNavigation)).Count
+    $verifiedNavigationIndex = $snapshot.Text.IndexOf($deferredNavigation, [StringComparison]::Ordinal)
+    if ($verifiedRelationship.Count -ne 1 -or
+        $verifiedNavigationCount -ne 1 -or
+        $verifiedNavigationIndex -le $verifiedRelationship[0].Index) {
+        throw "$PrincipalEntity.$NavigationName was not deferred exactly once after its matching inverse relationship."
+    }
+    Write-Host "Verified EF snapshot navigation order: $PrincipalEntity.$NavigationName after $DependentEntity." -ForegroundColor Green
 }
-if (-not $snapshot.Text.Contains($cleanSpecificationRelationship) -or
-    -not $snapshot.Text.Contains($specificationVersionRelationship) -or
-    -not $snapshot.Text.Contains($specificationClauseRelationship)) {
-    throw 'SpecificationDocument snapshot relationship anchors are missing.'
-}
-if (-not $snapshot.Text.Contains($deferredSpecificationNavigation)) {
-    $snapshot.Text = $snapshot.Text.Replace($specificationVersionRelationship, $specificationVersionRelationship + [Environment]::NewLine + $deferredSpecificationNavigation)
-}
-if ($snapshot.Text.IndexOf($deferredSpecificationNavigation, [StringComparison]::Ordinal) -lt
-    $snapshot.Text.IndexOf($specificationClauseRelationship, [StringComparison]::Ordinal)) {
-    throw 'SpecificationDocument.Clauses navigation remains before its inverse relationship.'
-}
+
+# These pairs are read from the actual GMP.Data/GmpDbContext.cs model and the
+# matching dependent entities in the source archive.
+Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.EconomicOperator' 'GMP.Core.Entities.EconomicOperatorHistory' 'History'
+Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.FinancialWorkingPaper' 'GMP.Core.Entities.FinancialWorkingPaperLine' 'Lines'
+Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.SpecificationDocument' 'GMP.Core.Entities.SpecificationClause' 'Clauses'
+Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.SpecificationDocument' 'GMP.Core.Entities.SpecificationVersion' 'Versions'
+Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.CommitteeRecord' 'GMP.Core.Entities.CommitteeMember' 'Members'
+Move-SnapshotNavigationAfterRelationship 'GMP.Core.Entities.CommitteeRecord' 'GMP.Core.Entities.CommitteeMinutesDraft' 'MinutesDrafts'
+
 Write-Source $snapshot $snapshot.Text
 
 # Add a real SQLite migration smoke test to the executable integration suite.
