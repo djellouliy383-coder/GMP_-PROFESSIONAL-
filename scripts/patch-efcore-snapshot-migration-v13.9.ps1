@@ -92,9 +92,9 @@ if (-not $testProgram.Text.Contains('Fresh SQLite migration builds EF snapshot a
     } else {
         # Source ZIP revisions may change the summary wording. Insert before the
         # final top-level Console.WriteLine instead of silently doing nothing.
-        $summaryMatch = [regex]::Match($testProgram.Text, '(?m)^\\s*Console\\.WriteLine\\(')
+        $summaryMatch = [regex]::Match($testProgram.Text, '(?m)^\s*Console\.WriteLine\(')
         $lastSummaryIndex = -1
-        foreach ($match in [regex]::Matches($testProgram.Text, '(?m)^\\s*Console\\.WriteLine\\(')) {
+        foreach ($match in [regex]::Matches($testProgram.Text, '(?m)^\s*Console\.WriteLine\(')) {
             $lastSummaryIndex = $match.Index
         }
         if ($lastSummaryIndex -lt 0) {
